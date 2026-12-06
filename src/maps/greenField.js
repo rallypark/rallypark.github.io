@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fbm, smoothstep, makeRng } from '../noise.js';
 import * as TX from '../textures.js';
 import { generate, SIZE, HALF, N, HUB, WOOD_RAMPS, TILE, SCALE } from './greenFieldLayout.js';
-import { createMapKit, colorGeo, makeRockGeo, makeTuftGeometry } from './common.js';
+import { createMapKit, colorGeo, makeRockGeo, makeTuftGeometry, bermFlags, makeTent, startPadSpots } from './common.js';
 import { polePositions, lineInfo } from './lines.js';
 
 const superR = (x, z) => Math.cbrt(Math.abs(x) ** 3 + Math.abs(z) ** 3);

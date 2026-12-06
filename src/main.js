@@ -229,7 +229,7 @@ const race = new Race(mp, {
     const fx = Math.sin(s.heading), fz = Math.cos(s.heading);
     const x = s.x + fz * lat - fx * back, z = s.z - fx * lat - fz * back;
     if (rideIdx !== map.lines.indexOf(line)) { rideIdx = map.lines.indexOf(line); ridden = true; }
-    car.reset({ x, y: groundAt(x, z) + rideHeight(spec) + 0.3, z }, s.heading);
+    car.reset({ x, y: groundAt(x, z, s.y ?? Infinity) + rideHeight(spec) + 0.3, z }, s.heading);   // (s.y: the start's own level, for decks that pass over it)
     capturePose(curPos, curQuat); prevPos.copy(curPos); prevQuat.copy(curQuat);
     timer.cancel(); timer.jump();
     chase.snap();
@@ -460,7 +460,7 @@ function readInput() {
 function resetCar(toSpawn) {
   if (toSpawn) {
     timer.cancel(); timer.jump();
-    car.reset({ x: map.spawn.x, y: groundAt(map.spawn.x, map.spawn.z) + rideHeight(spec) + 0.2, z: map.spawn.z }, map.spawn.heading);
+    car.reset({ x: map.spawn.x, y: groundAt(map.spawn.x, map.spawn.z, map.spawn.y ?? Infinity) + rideHeight(spec) + 0.2, z: map.spawn.z }, map.spawn.heading);
   } else {
     const p = car.body.translation();
     car.reset({ x: p.x, y: groundAt(p.x, p.z, p.y + 1) + rideHeight(spec) + 0.3, z: p.z }, car.yaw());
@@ -474,7 +474,7 @@ function restartLine() {
   const s = map.lines[i < 0 ? rideIdx : i].start;
   if (timer.running) runMsg(`<div class="r-name">${esc(timer.line.name)}</div><div class="r-sub">Restarted</div>`, 1.2);
   timer.cancel(); timer.jump();
-  car.reset({ x: s.x, y: groundAt(s.x, s.z) + rideHeight(spec) + 0.3, z: s.z }, s.heading);
+  car.reset({ x: s.x, y: groundAt(s.x, s.z, s.y ?? Infinity) + rideHeight(spec) + 0.3, z: s.z }, s.heading);
   capturePose(curPos, curQuat); prevPos.copy(curPos); prevQuat.copy(curQuat);
   chase.snap();
 }
@@ -913,7 +913,7 @@ function lineRide() {
   race.leave();
   rideIdx = lineIdx; ridden = true;
   const s = map.lines[lineIdx].start;
-  car.reset({ x: s.x, y: groundAt(s.x, s.z) + rideHeight(spec) + 0.3, z: s.z }, s.heading);
+  car.reset({ x: s.x, y: groundAt(s.x, s.z, s.y ?? Infinity) + rideHeight(spec) + 0.3, z: s.z }, s.heading);
   capturePose(curPos, curQuat); prevPos.copy(curPos); prevQuat.copy(curQuat);
   timer.cancel(); timer.jump();
   setState('playing');

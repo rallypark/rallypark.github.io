@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fbm, smoothstep, makeRng } from '../noise.js';
 import * as TX from '../textures.js';
 import { generate, SIZE, HALF, N, TILE, SCALE, LODGE, LAKE, LIFT, SUMMIT } from './snowLayout.js';
-import { createMapKit, colorGeo, makeRockGeo } from './common.js';
+import { createMapKit, colorGeo, makeRockGeo, bermFlags, makeTent, startPadSpots } from './common.js';
 import { polePositions, lineInfo } from './lines.js';
 
 const superR = (x, z) => Math.cbrt(Math.abs(x) ** 3 + Math.abs(z) ** 3);
@@ -177,15 +177,20 @@ export function buildSnowMountain({ quality = 'high' } = {}) {
     cabin(LODGE.x - 26, LODGE.z + 40, 8, 7, 4.5, Math.PI - 0.3);
   }
 
+  // ---------------------------------------------------------------- berm flags, tents at the start pads
+  bermFlags(kit, heightAt, L.lines, low);
+  const boxes = [], tent = makeTent(group, heightAt, boxes), pads = startPadSpots(L.lines, heightAt);
+  for (const [x, z, yaw] of pads.tents) tent(x, z, yaw);
+
   // ---------------------------------------------------------------- gates, poles, banner
-  kit.lineGates(heightAt, L.lines, polePositions);
+  const gateBales = kit.lineGates(heightAt, L.lines, polePositions);
   kit.banner(heightAt, LODGE.x, LODGE.z - LODGE.r + 2, Math.PI, 'RALLY PARK');
-  const { bales, baleMesh } = kit.hayBales(heightAt, [], rng);
+  const { bales, baleMesh } = kit.hayBales(heightAt, [...gateBales, ...pads.bales], rng);
 
   const lines = L.lines.map((l) => lineInfo(l, heightAt));
   return {
     name: 'Snow Mountain', env: SNOW_ENV, group, heightAt, heights, N, size: SIZE,
-    spawn: L.spawn, viewpoints: [], ramps, trees, rocks, bales, baleMesh, lines, update: kit.update,
+    spawn: L.spawn, viewpoints: [], ramps, trees, rocks, bales, baleMesh, lines, boxes, update: kit.update,
     menuOrbit: { radius: 900, height: 380, target: [0, 60, -150] },
     thumbView: { pos: [380, 190, 330], look: [-80, 70, -420] },
     // the frozen lake (and the ice in the crevasse) is slippery

@@ -123,67 +123,67 @@
             }
           }
         },
-        "snow": {
+        "snow2": {
           "valley-flow": {
             "$uid": {
               ".write": "auth != null && auth.uid === $uid",
-              ".validate": "newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 12 && newData.child('t').isNumber() && newData.child('t').val() >= 38000 && newData.child('t').val() < 900000 && (!data.exists() || newData.child('t').val() < data.child('t').val())"
+              ".validate": "newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 12 && newData.child('t').isNumber() && newData.child('t').val() >= 39000 && newData.child('t').val() < 900000 && (!data.exists() || newData.child('t').val() < data.child('t').val())"
             }
           },
           "forest-run": {
             "$uid": {
               ".write": "auth != null && auth.uid === $uid",
-              ".validate": "newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 12 && newData.child('t').isNumber() && newData.child('t').val() >= 30000 && newData.child('t').val() < 900000 && (!data.exists() || newData.child('t').val() < data.child('t').val())"
+              ".validate": "newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 12 && newData.child('t').isNumber() && newData.child('t').val() >= 44000 && newData.child('t').val() < 900000 && (!data.exists() || newData.child('t').val() < data.child('t').val())"
             }
           },
           "glacier-gap": {
             "$uid": {
               ".write": "auth != null && auth.uid === $uid",
-              ".validate": "newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 12 && newData.child('t').isNumber() && newData.child('t').val() >= 33000 && newData.child('t').val() < 900000 && (!data.exists() || newData.child('t').val() < data.child('t').val())"
+              ".validate": "newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 12 && newData.child('t').isNumber() && newData.child('t').val() >= 25000 && newData.child('t').val() < 900000 && (!data.exists() || newData.child('t').val() < data.child('t').val())"
             }
           },
           "avalanche": {
             "$uid": {
               ".write": "auth != null && auth.uid === $uid",
-              ".validate": "newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 12 && newData.child('t').isNumber() && newData.child('t').val() >= 22000 && newData.child('t').val() < 900000 && (!data.exists() || newData.child('t').val() < data.child('t').val())"
+              ".validate": "newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 12 && newData.child('t').isNumber() && newData.child('t').val() >= 27000 && newData.child('t').val() < 900000 && (!data.exists() || newData.child('t').val() < data.child('t').val())"
             }
           },
           "big-mountain": {
             "$uid": {
               ".write": "auth != null && auth.uid === $uid",
-              ".validate": "newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 12 && newData.child('t').isNumber() && newData.child('t').val() >= 29000 && newData.child('t').val() < 900000 && (!data.exists() || newData.child('t').val() < data.child('t').val())"
+              ".validate": "newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 12 && newData.child('t').isNumber() && newData.child('t').val() >= 38000 && newData.child('t').val() < 900000 && (!data.exists() || newData.child('t').val() < data.child('t').val())"
             }
           }
         },
-        "freeway": {
+        "freeway2": {
           "express-lane": {
             "$uid": {
               ".write": "auth != null && auth.uid === $uid",
-              ".validate": "newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 12 && newData.child('t').isNumber() && newData.child('t').val() >= 37000 && newData.child('t').val() < 900000 && (!data.exists() || newData.child('t').val() < data.child('t').val())"
+              ".validate": "newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 12 && newData.child('t').isNumber() && newData.child('t').val() >= 50000 && newData.child('t').val() < 900000 && (!data.exists() || newData.child('t').val() < data.child('t').val())"
             }
           },
           "missing-span": {
             "$uid": {
               ".write": "auth != null && auth.uid === $uid",
-              ".validate": "newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 12 && newData.child('t').isNumber() && newData.child('t').val() >= 37000 && newData.child('t').val() < 900000 && (!data.exists() || newData.child('t').val() < data.child('t').val())"
+              ".validate": "newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 12 && newData.child('t').isNumber() && newData.child('t').val() >= 53500 && newData.child('t').val() < 900000 && (!data.exists() || newData.child('t').val() < data.child('t').val())"
             }
           },
           "overpass": {
             "$uid": {
               ".write": "auth != null && auth.uid === $uid",
-              ".validate": "newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 12 && newData.child('t').isNumber() && newData.child('t').val() >= 36000 && newData.child('t').val() < 900000 && (!data.exists() || newData.child('t').val() < data.child('t').val())"
+              ".validate": "newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 12 && newData.child('t').isNumber() && newData.child('t').val() >= 59000 && newData.child('t').val() < 900000 && (!data.exists() || newData.child('t').val() < data.child('t').val())"
             }
           },
           "flyover": {
             "$uid": {
               ".write": "auth != null && auth.uid === $uid",
-              ".validate": "newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 12 && newData.child('t').isNumber() && newData.child('t').val() >= 36000 && newData.child('t').val() < 900000 && (!data.exists() || newData.child('t').val() < data.child('t').val())"
+              ".validate": "newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 12 && newData.child('t').isNumber() && newData.child('t').val() >= 53500 && newData.child('t').val() < 900000 && (!data.exists() || newData.child('t').val() < data.child('t').val())"
             }
           },
           "dead-end": {
             "$uid": {
               ".write": "auth != null && auth.uid === $uid",
-              ".validate": "newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 12 && newData.child('t').isNumber() && newData.child('t').val() >= 36000 && newData.child('t').val() < 900000 && (!data.exists() || newData.child('t').val() < data.child('t').val())"
+              ".validate": "newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().length <= 16 && newData.child('c').isString() && newData.child('c').val().length <= 12 && newData.child('t').isNumber() && newData.child('t').val() >= 57500 && newData.child('t').val() < 900000 && (!data.exists() || newData.child('t').val() < data.child('t').val())"
             }
           }
         }

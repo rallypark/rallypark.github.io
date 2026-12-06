@@ -5,9 +5,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fbm, smoothstep, makeRng } from '../noise.js';
 import * as TX from '../textures.js';
-import { generate, SIZE, N, TILE, DECK, CITY, AVENUES, ROAD_W, PLAZA, deckRuns, deckRibbon, barrierBlocks } from './freewayLayout.js';
+import { generate, SIZE, N, TILE, DECK, CITY, AVENUES, ROAD_W, deckRuns, deckRibbon, barrierBlocks, lineHits } from './freewayLayout.js';
 import { lineInfo } from './lines.js';
-import { createMapKit } from './common.js';
+import { createMapKit, makeTent, startPadSpots } from './common.js';
 import { makeBroadleaf, makePine } from './greenField.js';
 
 export const FREEWAY_ENV = {
@@ -84,19 +84,24 @@ export function buildFreeway({ quality = 'high' } = {}) {
     const unit = new THREE.BoxGeometry(1, 1, 1);
     const mats = [];
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    const roll = new THREE.Quaternion(), fwd = new THREE.Vector3(0, 0, 1);
     for (const p of F.pillars) {
       const rx = -Math.cos(p.heading), rz = Math.sin(p.heading);
-      const capH = 1.3, capBot = p.y1 - capH, colH = capBot - p.y0;
-      if (colH < 0.5) continue;
+      const capH = 1.3, w = p.bare ? DECK.W * 2 + 1 : H * 2 - 1, b = p.bare ? 0 : p.bank;   // (on a bend the cap tilts with the deck)
       q.setFromAxisAngle(up, p.heading);
       for (const side of [-1, 1]) {
-        const x = p.x + rx * side * (DECK.W - 1.8), z = p.z + rz * side * (DECK.W - 1.8);
+        const l = side * (DECK.W - 1.8), colH = p.y1 - capH + l * b - p.y0;
+        if (colH < 0.5) continue;
+        const x = p.x + rx * l, z = p.z + rz * l;
         mats.push(m.clone().compose(new THREE.Vector3(x, p.y0 + colH / 2, z), q, new THREE.Vector3(1.5, colH, 1.5)));
         boxes.push({ x, y: p.y0 + colH / 2, z, hx: 0.75, hy: colH / 2, hz: 0.75, yaw: p.heading, pitch: 0 });
       }
-      const w = p.bare ? DECK.W * 2 + 1 : H * 2 - 1;
-      mats.push(m.clone().compose(new THREE.Vector3(p.x, capBot + capH / 2, p.z), q, new THREE.Vector3(w, capH, 2.2)));
-      boxes.push({ x: p.x, y: capBot + capH / 2, z: p.z, hx: w / 2, hy: capH / 2, hz: 1.1, yaw: p.heading, pitch: 0 });
+      if (p.y1 - capH - Math.abs(b) * w / 2 - p.y0 < 0.5) continue;
+      roll.copy(q).multiply(new THREE.Quaternion().setFromAxisAngle(fwd, -Math.atan(b)));
+      mats.push(m.clone().compose(new THREE.Vector3(p.x, p.y1 - capH / 2, p.z), roll, new THREE.Vector3(w, capH, 2.2)));
+      // (physics boxes can't roll: keep it below the low edge of the deck)
+      const top = p.y1 - Math.abs(b) * w / 2;
+      boxes.push({ x: p.x, y: top - capH / 2, z: p.z, hx: w / 2, hy: capH / 2, hz: 1.1, yaw: p.heading, pitch: 0 });
     }
     const im = new THREE.InstancedMesh(unit, conc, mats.length);
     mats.forEach((mm, i) => im.setMatrixAt(i, mm));
@@ -208,8 +213,10 @@ export function buildFreeway({ quality = 'high' } = {}) {
     for (const L of F.lines) for (const j of L.jumps) if (['ms-3', 'fo-2', 'de-send', 'op-5'].includes(j.name)) spots.push([L, j]);
     for (const [L, j] of spots) {
       const p = L.pointAt(j.lip + j.gap / 2), rx = -Math.cos(p.heading), rz = Math.sin(p.heading);
-      const side = L.key === 'deadend' || L.key === 'flyover' ? -1 : 1;
-      const x = p.x + rx * side * (H + 9), z = p.z + rz * side * (H + 9), y0 = heightAt(x, z);
+      // beside the gap, clear of every deck (the stack is wide)
+      const clearOf = (x, z) => F.lines.every((l) => lineHits(l, x, z, l.W + 6).every((h) => !l.solid[Math.round(h.s)] && !l.ground[Math.round(h.s)]));
+      const lat = [18, -18, 40, -40, 62, -62, 84, -84].find((o) => clearOf(p.x + rx * o, p.z + rz * o)) ?? 90;
+      const x = p.x + rx * lat, z = p.z + rz * lat, y0 = heightAt(x, z);
       const hgt = L.yAt(j.lip) + 34, yaw = rng() * 6.3;
       parts.push(lattice(1.9, hgt).translate(x, y0, z));
       const jib = new THREE.BoxGeometry(1.4, 1.4, 56).translate(0, hgt + 0.7, 14).rotateY(yaw).translate(x, y0, z);
@@ -222,12 +229,8 @@ export function buildFreeway({ quality = 'high' } = {}) {
     if (parts.length) addMesh(mergeGeometries(parts.map((g) => g.index ? g.toNonIndexed() : g)), yellow);
   }
 
-  // ---------------------------------------------------------------- the plaza: banners, cones, bales
+  // ---------------------------------------------------------------- cones under the gaps, props on the start pads
   const coneParts = [];
-  for (let i = 0; i < 40; i++) {
-    const x = PLAZA.x - PLAZA.hw + rng() * PLAZA.hw * 2, z = PLAZA.z + (rng() < 0.5 ? -1 : 1) * (PLAZA.hd - 4 - rng() * 6);
-    coneParts.push(cone().translate(x, heightAt(x, z), z));
-  }
   for (const L of F.lines) {           // cones lining the gaps' edges, down on the ground below
     for (const j of L.jumps) {
       if (j.send) continue;
@@ -239,14 +242,18 @@ export function buildFreeway({ quality = 'high' } = {}) {
   }
   addMesh(mergeGeometries(coneParts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), false);
 
-  const surf = (x, z) => surfaceAt(x, z);
-  const baleSpots = kit.lineGates(surf, F.lines, () => []);
-  const { bales, baleMesh } = kit.hayBales(surf, baleSpots, rng);
-  kit.banner(heightAt, PLAZA.x - PLAZA.hw + 6, PLAZA.z, Math.PI / 2, 'RALLY PARK', 10);
+  // the start pads: bales down both sides, a tent by each back corner (like every map). Every
+  // start and finish gate is on the ground (decks pass over some of them, so not surfaceAt)
+  const pads = startPadSpots(F.lines, heightAt), tent = makeTent(group, heightAt, boxes);
+  for (const [x, z, yaw] of pads.tents) tent(x, z, yaw);
+  const baleSpots = [...kit.lineGates(heightAt, F.lines, () => []), ...pads.bales];
+  const { bales, baleMesh } = kit.hayBales(heightAt, baleSpots, rng);
 
   // ---------------------------------------------------------------- lines, views
   const lines = F.lines.map((L) => {
-    const info = lineInfo(L, (x, z) => (L.idx.near(x, z) ? L.yAt(L.idx.hit.s) : heightAt(x, z)));
+    const info = lineInfo(L, heightAt);
+    info.path.forEach((p, k) => { p[1] = L.yAt(k * 4); });             // deck height by distance along (loops pass over their own pads)
+    info.start.y = L.yAt(L.startAt);                                   // (the start's own level: other decks pass over some pads)
     info.deck = true;
     return info;
   });
@@ -264,8 +271,8 @@ export function buildFreeway({ quality = 'high' } = {}) {
     lanes: F.lanes, tunnels: F.tunnels,
     update: kit.update,
     setNight: (n) => { night.value = n; },
-    menuOrbit: { radius: 560, height: 190, target: [-150, 20, 170] },
-    thumbView: { pos: [-830, 42, 340], look: [-680, 8, 190] },
+    menuOrbit: { radius: 760, height: 300, target: [0, 20, -220] },
+    thumbView: { pos: [-610, 85, 250], look: [-770, 8, 20] },
     // up on a deck it's clean concrete, whatever's down below
     dirtAt: (x, z, y) => { if (y !== undefined && y > heightAt(x, z) + 1.5) return 0.08; const k = gridIndex(x, z); return k < 0 ? 0 : (road[k] > 0.5 || pave[k] > 0.5 ? 0.15 : 0.6); },
   };
@@ -281,10 +288,10 @@ function sweep(L, s0, s1, profile, step = 2, caps = false) {
   const frames = [];
   for (let k = 0; k <= n; k++) {
     const s = s0 + (s1 - s0) * k / n, p = L.pointAt(s);
-    frames.push({ x: p.x, y: L.yAt(s), z: p.z, rx: -Math.cos(p.heading), rz: Math.sin(p.heading), fx: Math.sin(p.heading), fz: Math.cos(p.heading), s });
+    frames.push({ x: p.x, y: L.yAt(s), z: p.z, rx: -Math.cos(p.heading), rz: Math.sin(p.heading), fx: Math.sin(p.heading), fz: Math.cos(p.heading), s, b: L.bankAt(s) });
   }
   const pos = [], uv = [];
-  const P = (f, [l, h]) => [f.x + f.rx * l, f.y + h, f.z + f.rz * l];
+  const P = (f, [l, h]) => [f.x + f.rx * l, f.y + h + l * f.b, f.z + f.rz * l];     // (banked: the deck leans across)
   let acc = 0;
   for (let i = 0; i < profile.length - 1; i++) {
     const a = profile[i], b = profile[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -320,9 +327,9 @@ function deckTop(L, s0, s1, hazAt) {
   const n = Math.max(1, Math.ceil(s1 - s0));
   const pos = [], uv = [], haz = [], idx = [];
   for (let k = 0; k <= n; k++) {
-    const s = s0 + (s1 - s0) * k / n, p = L.pointAt(s), y = L.yAt(s);
+    const s = s0 + (s1 - s0) * k / n, p = L.pointAt(s), y = L.yAt(s), b = L.bankAt(s) * H;
     const rx = -Math.cos(p.heading), rz = Math.sin(p.heading);
-    pos.push(p.x - rx * H, y, p.z - rz * H, p.x + rx * H, y, p.z + rz * H);
+    pos.push(p.x - rx * H, y - b, p.z - rz * H, p.x + rx * H, y + b, p.z + rz * H);
     uv.push(-H, s, H, s);
     const hz = hazAt(s);
     haz.push(hz, hz);
@@ -339,12 +346,12 @@ function deckTop(L, s0, s1, hazAt) {
 
 // steel bars sticking out of a deck end. dir: +1 out of the far end, -1 out of the near end
 function rebarAt(L, s, dir) {
-  const p = L.pointAt(s), y = L.yAt(s), rx = -Math.cos(p.heading), rz = Math.sin(p.heading);
+  const p = L.pointAt(s), y = L.yAt(s), b = L.bankAt(s), rx = -Math.cos(p.heading), rz = Math.sin(p.heading);
   const out = [], r = makeRng(Math.round(s * 7));
   for (let l = -H + 0.8; l < H - 0.6; l += 1.3) for (const dy of [-0.45, -1.15]) {
     const len = 0.6 + r() * 1.4;
     const g = new THREE.CylinderGeometry(0.035, 0.035, len, 4).rotateX(Math.PI / 2).rotateX(-dir * (0.05 + r() * 0.25)).translate(0, 0, dir * len / 2);
-    g.rotateY(p.heading).translate(p.x + rx * l, y + dy, p.z + rz * l);
+    g.rotateY(p.heading).translate(p.x + rx * l, y + dy + l * b, p.z + rz * l);
     out.push(g.toNonIndexed());
   }
   return out;
@@ -484,10 +491,8 @@ function makeCityMaterial() {
         // steep: retaining walls in town, bare dirt in the hills
         float steep = smoothstep(0.22, 0.4, vSplat.z);
         col = mix(col, mix(dirtC * 0.85, conc * 0.85, max(inCity, step(0.5, vSplat.y))), steep);
-        // road markings (ground level, in town, not on the plaza)
+        // road markings (ground level, in town; pads are painted 0.62 so they get none)
         float onRoad = smoothstep(0.6, 0.85, vSplat.x) * (1.0 - step(0.35, vW.y)) * (1.0 - steep);
-        vec2 pd = max(abs(xz - vec2(${PLAZA.x}.0, ${PLAZA.z}.0)) - vec2(${PLAZA.hw + 6}.0, ${PLAZA.hd + 6}.0), 0.0);
-        onRoad *= step(0.001, length(pd));
         float mx = mod(vW.x, 240.0), da = min(mx, 240.0 - mx);
         float mz = mod(vW.z - 100.0, 200.0), ds = min(mz, 200.0 - mz);
         float mark = 0.0; vec3 mcol = vec3(0.92);
