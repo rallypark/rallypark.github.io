@@ -30,7 +30,7 @@
   <div id="touchnote" hidden>Rally Park is played with a keyboard. Open it on a computer for the full game.</div>
 
   <div id="hud">
-    <button id="menuBtn" tabindex="-1" title="Pause and menu (Esc)"><span class="m-bars"><i></i><i></i><i></i></span>Menu<kbd>Esc</kbd></button>
+    <div></div>
     <div class="right">
       <span id="wx"></span>
       <div id="onlineWrap"><span id="online"></span><div id="players" hidden></div></div>
@@ -51,7 +51,15 @@
   <div id="run"></div>
   <div id="offwarn"><div class="o-arrow"><svg viewBox="0 0 40 40"><path d="M20 3 L36 35 L20 27 L4 35 Z"/></svg></div><div class="o-title"></div><div class="o-count"></div><div class="o-sub"></div><div class="o-bar"><i></i></div></div>
   <div id="board"></div>
-  <div id="raceboard"></div>
+  <!-- top left, one column: Menu and Chat buttons, the race board (in a race), then chat messages -->
+  <div id="leftcol">
+    <div class="lc-btns">
+      <button id="menuBtn" tabindex="-1" title="Pause and menu (Esc)"><span class="m-bars"><i></i><i></i><i></i></span>Menu<kbd>Esc</kbd></button>
+      <button id="chatBtn" tabindex="-1" title="Chat with everyone online (T)"><span class="c-ico">💬</span>Chat<kbd>T</kbd></button>
+    </div>
+    <div id="raceboard"></div>
+    <div id="chat" hidden></div>
+  </div>
   <div id="countdown"></div>
   <div id="invite"></div>
   <div id="tut">
@@ -89,7 +97,6 @@
   </div>
   <div id="tags"></div>
   <div id="toast"></div>
-  <div id="chat" hidden></div>
   <div id="ui"></div>
 
   <!-- Newest version check. GitHub Pages lets browsers keep old copies of files for up to 10 minutes,

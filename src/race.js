@@ -3,16 +3,20 @@
 // same for everyone) holds the cars, then it's first to the FINISH banner.
 //
 // The race lives in the lobby on the server (see transport.js). The host's game ends it
-// when everyone has finished, or a minute after the winner.
+// when everyone has finished, or a minute after the winner. Every race is also announced to
+// players on every map and lobby (v2/raceads), so they can come over and join it.
 
-const JOIN_TIME = 15000;        // ms from hosting to GO
+const JOIN_TIME = 30000;        // ms from hosting to GO (time for players on other maps to get here)
 const LOCK = 3000;              // joining closes (and the grid is final) this long before GO
 const AFTER_WINNER = 60000;     // ms the others get after the winner finishes
 const MAX_RACE = 600000;
 const SHOW_RESULTS = 10000;     // ms the final results stay up
 
+export const RACE_LOCK = LOCK;
+
 export class Race {
-  // hooks: name(), car(), lineByKey(key), place(line, slot), playing(), icon(carId), fmt(ms), esc(text)
+  // hooks: name(), car(), lineByKey(key), place(line, slot), playing(), icon(carId), fmt(ms), esc(text),
+  // otherInvite() -> html for a race somewhere else (or ''), joinOther() goes and joins it
   constructor(mp, hooks) {
     this.mp = mp; this.h = hooks;
     this._race = null;          // current race from the server (see the race getter)
@@ -51,20 +55,32 @@ export class Race {
 
   host(line) {
     if (!this.canHost) return false;
-    const id = Math.random().toString(36).slice(2, 10);
+    const id = Math.random().toString(36).slice(2, 10), at = this.now + JOIN_TIME;
     this.wantJoin = id;
-    this.t.raceHost({ id, host: this.pid, hn: this.h.name(), line: line.key, at: this.now + JOIN_TIME });
+    this.t.raceHost({ id, host: this.pid, hn: this.h.name(), line: line.key, at });
+    this.t.raceAd?.({ id, n: this.h.name(), line: line.key, ln: line.name, at });       // (tell every map)
     return true;
   }
 
   join() {
-    if (!this.canJoin || !this.h.playing()) return;
+    if (!this.h.playing()) return;
+    if (!this.canJoin) { this.h.joinOther?.(); return; }                  // (a race on another map or lobby)
     const r = this.race;
     this.t.raceRide(r.id, { n: this.h.name(), c: this.h.car() });   // (transport adds j = join time)
     this.wantJoin = null;
   }
 
   leave() { if (this.riding) this.t.raceUnride(); }
+
+  // drop out of the race you're in (teleporting somewhere else, say)
+  quit() {
+    const r = this.race;
+    if (!r || !this.racing) return false;
+    this.leave();
+    this.rodeId = null; this.sentResult = r.id; this.wantJoin = null;
+    this.mp.toast('You left the race');
+    return true;
+  }
 
   // grid slot: in the order people joined (ties by id), so every player works out the same grid
   // and nobody already on the grid gets moved when someone new joins
@@ -85,6 +101,7 @@ export class Race {
   onRace(r) {
     const was = this.race;
     if (was && (!r || r.id !== was.id)) {
+      if (was.host === this.pid) this.t.raceAdClear?.();
       // the race we were watching is over (or replaced)
       const done = Object.keys(was.results || {}).length > 0;
       if (done) { this.ended = was; this.endedUntil = performance.now() + SHOW_RESULTS; }
@@ -150,6 +167,12 @@ export class Race {
   }
 
   update(carPos) {
+    // the host left the lobby (or their game died): the race is over, nobody's going to end it
+    const r0 = this.race;
+    if (r0 && r0.host !== this.pid && this.mp.joined && !this.mp.remotes.has(r0.host)) {
+      this.hostGone ??= performance.now();
+      if (performance.now() - this.hostGone > 8000) { this.hostGone = null; if (this.riding) this.t.raceUnride(); this.onRace(null); this.mp.toast('Race over: the host left'); }
+    } else this.hostGone = null;
     const r = this.race, now = this.now, playing = this.h.playing();
     let count = '', invite = '', board = '';
     if (r) {
@@ -162,7 +185,7 @@ export class Race {
         if (d > LOCK) count = `<div class="c-small">Race on ${this.h.esc(line?.name ?? '')}</div><div class="c-mid">Starts in ${Math.ceil(d / 1000)}</div><div class="c-small">${n} racer${n === 1 ? '' : 's'} on the grid</div>`;
         else if (d > 0) count = `<div class="c-big">${Math.ceil(d / 1000)}</div>`;
         else if (d > -1000) count = '<div class="c-big go">GO!</div>';
-      } else if (d > LOCK) invite = `🏁 <b>${this.h.esc(r.hn)}</b> is hosting a race on <b>${this.h.esc(line?.name ?? '')}</b> · press <b>J</b> to join · ${Math.ceil((d - LOCK) / 1000)}s`;
+      } else if (d > LOCK) invite = `🏁 <b>${this.h.esc(r.hn)}</b> is hosting a race on <b>${this.h.esc(line?.name ?? '')}</b> · <u>Join</u> (J) · ${Math.ceil((d - LOCK) / 1000)}s`;
       // live order once it's started (riders and anyone who's finished)
       if (d < 0 && (this.riding || this.rodeId === r.id || r.results?.[this.pid])) {
         const rows = this.standings(r, carPos);
@@ -179,6 +202,7 @@ export class Race {
       for (const x of rows) x.dnf = x.t === null;
       board = this.boardHtml(this.ended, rows, 'Race results');
     }
+    if (!invite && !this.racing) invite = this.h.otherInvite?.() || '';            // (a race on another map or lobby)
     if (!playing) { count = ''; invite = ''; }
     set(this.el.count, count); set(this.el.invite, invite); set(this.el.board, board);
   }

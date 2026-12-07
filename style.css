@@ -33,11 +33,13 @@ button { font: inherit; color: inherit; }
 /* players online: click the pill for a list of everyone in the lobby, with teleport buttons */
 #hud { z-index: 7; }
 /* on-screen menu button (same as Esc: pause, with Main menu in there) */
-#menuBtn { pointer-events: auto; display: flex; align-items: center; gap: 8px; padding: 7px 12px 7px 10px; border: 1px solid rgba(255,255,255,.18); border-radius: 9px; background: rgba(0,0,0,.45); color: #fff; font: inherit; font-weight: 700; letter-spacing: .3px; cursor: pointer; transition: background .15s, border-color .15s; }
-#menuBtn:hover { background: rgba(0,0,0,.65); border-color: var(--accent); }
+#menuBtn, #chatBtn { pointer-events: auto; display: flex; align-items: center; gap: 8px; padding: 7px 12px 7px 10px; border: 1px solid rgba(255,255,255,.18); border-radius: 9px; background: rgba(0,0,0,.45); color: #fff; font: inherit; font-weight: 700; letter-spacing: .3px; cursor: pointer; transition: background .15s, border-color .15s; }
+#menuBtn:hover, #chatBtn:hover { background: rgba(0,0,0,.65); border-color: var(--accent); }
+#chatBtn .c-ico { font-size: 14px; line-height: 1; }
+#chatBtn[hidden] { display: none; }
 #menuBtn .m-bars { display: grid; gap: 3px; width: 15px; }
 #menuBtn .m-bars i { display: block; height: 2px; border-radius: 1px; background: currentColor; }
-#menuBtn kbd { padding: 1px 5px; border-radius: 4px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.22); font: inherit; font-size: 10px; font-weight: 700; opacity: .8; }                       /* (above the live line board, so the players list sits on top) */
+#menuBtn kbd, #chatBtn kbd { padding: 1px 5px; border-radius: 4px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.22); font: inherit; font-size: 10px; font-weight: 700; opacity: .8; }                       /* (above the live line board, so the players list sits on top) */
 body.players-open #board { opacity: 0; }   /* and the board steps out of the way while the list is open */
 #onlineWrap { position: relative; pointer-events: auto; display: flex; }
 #online.drop { cursor: pointer; user-select: none; }
@@ -234,7 +236,12 @@ kbd { font: inherit; font-size: 12px; font-weight: 700; padding: 2px 7px; border
 #run .r-split { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 1px 0; }
 #run .r-split.good { color: #5dff86; }
 #run .r-split.bad { color: #ff6b6b; }
-#raceboard { position: fixed; top: 16px; left: 16px; width: 240px; padding: 10px 14px; border-radius: 12px; background: rgba(10,12,15,.6); font-size: 13px; display: none; z-index: 4; }
+/* top-left column: Menu + Chat buttons, then the race board, then chat (nothing overlaps) */
+#leftcol { position: fixed; top: 14px; left: 16px; width: 360px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; z-index: 7; pointer-events: none; zoom: var(--ui); }
+#leftcol .lc-btns { display: flex; gap: 8px; }
+#leftcol #raceboard, #leftcol #chat { zoom: 1; }
+body:not(.playing) #leftcol { display: none; }
+#raceboard { width: 240px; padding: 10px 14px; border-radius: 12px; background: rgba(10,12,15,.6); font-size: 13px; display: none; box-sizing: border-box; }
 #raceboard.show { display: block; }
 #countdown { position: fixed; top: 34%; left: 50%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; display: none; z-index: 5; text-shadow: 0 3px 18px rgba(0,0,0,.5); }
 #countdown.show { display: block; }
@@ -244,6 +251,7 @@ kbd { font: inherit; font-size: 12px; font-weight: 700; padding: 2px 7px; border
 #countdown .c-small { font-size: 16px; font-weight: 600; opacity: .9; }
 #invite { position: fixed; bottom: 120px; left: 50%; transform: translateX(-50%); padding: 10px 18px; border-radius: 12px; background: rgba(10,12,15,.72); border: 1px solid var(--accent, #ff8a3d); font-size: 15px; cursor: pointer; display: none; z-index: 5; white-space: nowrap; }
 #invite.show { display: block; }
+#invite u { text-decoration: none; display: inline-block; margin: 0 2px; padding: 1px 9px; border-radius: 6px; background: var(--accent, #ff8a3d); color: #111; font-weight: 800; }
 body:not(.playing) #raceboard, body:not(.playing) #countdown, body:not(.playing) #invite { display: none; }
 .b-row.me b, .b-row.me i { color: var(--accent, #ffb21a); }
 .b-empty { color: rgba(255,255,255,.6); font-size: 12px; }
@@ -296,7 +304,7 @@ body.playing.looking canvas { cursor: grabbing; }
 body:not(.playing) #offwarn { display: none; }
 body.off-warn #air { opacity: 0; }
 /* chat (top left, under the Menu button) */
-#chat { position: fixed; top: 58px; left: 16px; width: 360px; z-index: 6; zoom: var(--ui); font-size: 14px; pointer-events: none; }
+#chat { width: 360px; font-size: 14px; pointer-events: none; }
 #chat[hidden], body:not(.playing) #chat { display: none; }
 #chat .ch-log { display: flex; flex-direction: column; gap: 3px; }
 #chat .ch-line { align-self: flex-start; max-width: 100%; padding: 4px 9px; border-radius: 7px; background: rgba(10,12,15,.55); color: #fff; line-height: 1.35; overflow-wrap: anywhere;

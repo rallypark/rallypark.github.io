@@ -20,6 +20,9 @@
 // Each player has one slot, v2/chat/{you} = { n, m, p, t }: a new message replaces your last one,
 // and the rules only allow one every 1.5 s.
 //
+// Race announcements (every map): raceAd({ id, n, line, ln, at }) / raceAdClear() ->
+// v2/raceads/{you} = { id, n, m: map, l: lobby, line, ln: line name, at, t }. Everyone gets onRaceAds(all).
+//
 // Blocking (admins only: v2/admins/{uid} = true, added by hand in the Firebase console):
 // transport.block(pid, name) / unblock(pid) -> v2/blocked/{pid}. Everyone gets onBlocked({ pid: entry }),
 // and the rules refuse anything a blocked player tries to write. transport.isAdmin says if you're one.
@@ -38,12 +41,19 @@ export function pickTransport(params) {
 }
 
 function firebaseTransport() {
-  let db, F, pid = null, base = null, unsubs = [], meRef, stateRef, raceRef, riderRef, presRef, chatRef, offset = 0, race = null, curMap = null, curName = '';
+  let db, F, pid = null, base = null, unsubs = [], meRef, stateRef, raceRef, riderRef, presRef, chatRef, adRef, offset = 0, race = null, curMap = null, curName = '', curLobby = 0;
   const t = {
     kind: 'online', pid,
-    onPlayer() {}, onState() {}, onLeave() {}, onRace() {}, onSay() {}, onPresence() {}, onChat() {}, onBlocked() {}, onSendFail() {},
+    onPlayer() {}, onState() {}, onLeave() {}, onRace() {}, onSay() {}, onPresence() {}, onChat() {}, onBlocked() {}, onSendFail() {}, onRaceAds() {},
     isAdmin: false,
     now: () => Date.now() + offset,
+    raceAd(a) {
+      if (!pid || !curMap) return;
+      adRef = F.ref(db, `v2/raceads/${pid}`);
+      F.onDisconnect(adRef).remove();
+      F.set(adRef, { id: a.id, n: String(a.n).slice(0, 16), m: curMap, l: curLobby, line: a.line, ln: String(a.ln).replace(/[<>&]/g, '').slice(0, 40), at: Math.round(a.at), t: F.serverTimestamp() }).catch((e) => console.warn('race ad:', e));
+    },
+    raceAdClear() { if (adRef) { F.onDisconnect(adRef).cancel(); F.remove(adRef).catch(() => {}); adRef = null; } },
     block(who, name) { if (t.isAdmin) F.set(F.ref(db, `v2/blocked/${who}`), { n: String(name).slice(0, 16), t: F.serverTimestamp() }).catch((e) => console.warn('block:', e)); },
     unblock(who) { if (t.isAdmin) F.remove(F.ref(db, `v2/blocked/${who}`)).catch((e) => console.warn('unblock:', e)); },
     chat(m) { if (chatRef) F.set(chatRef, { n: curName, m: String(m).slice(0, 100), p: curMap, t: F.serverTimestamp() }).catch(() => {}); },
@@ -80,7 +90,7 @@ function firebaseTransport() {
       presRef = F.ref(db, `v2/presence/${pid}`);
       await F.onDisconnect(presRef).remove();
       F.set(presRef, { n: me.name, c: me.car, m: mapId, l: n, t: F.serverTimestamp() }).catch(() => {});
-      curMap = mapId; curName = me.name;
+      curMap = mapId; curName = me.name; curLobby = n;
       chatRef = F.ref(db, `v2/chat/${pid}`);
       await F.onDisconnect(chatRef).remove();
       const players = F.ref(db, `${base}/players`), states = F.ref(db, `${base}/state`);
@@ -94,6 +104,7 @@ function firebaseTransport() {
         F.onValue(F.ref(db, '.info/serverTimeOffset'), (s) => { offset = s.val() || 0; }),
         F.onValue(F.ref(db, 'v2/presence'), (s) => t.onPresence(s.val() || {})),
         F.onValue(F.ref(db, 'v2/blocked'), (s) => t.onBlocked(s.val() || {})),
+        F.onValue(F.ref(db, 'v2/raceads'), (s) => t.onRaceAds(s.val() || {})),
         // chat: only fresh messages (not whatever was said before we joined)
         ...['onChildAdded', 'onChildChanged'].map((ev) => F[ev](F.ref(db, 'v2/chat'), (s) => {
           const v = s.val();
@@ -121,6 +132,7 @@ function firebaseTransport() {
       if (meRef) { F.onDisconnect(meRef).cancel(); F.remove(meRef); }
       if (presRef) { F.onDisconnect(presRef).cancel(); F.remove(presRef).catch(() => {}); }
       if (chatRef) { F.onDisconnect(chatRef).cancel(); F.remove(chatRef).catch(() => {}); }
+      t.raceAdClear(); t.onRaceAds({});
       meRef = stateRef = presRef = chatRef = null;
       t.onPresence({});
     },
@@ -129,11 +141,13 @@ function firebaseTransport() {
 }
 
 function blockedList() { try { return JSON.parse(localStorage.getItem('rp-local-blocked') || '{}'); } catch { return {}; } }
-let blkCh = null;
+let blkCh = null, adCh = null;
+function localAds() { try { return JSON.parse(localStorage.getItem('rp-local-raceads') || '{}'); } catch { return {}; } }
+function saveAds(a) { localStorage.setItem('rp-local-raceads', JSON.stringify(a)); (adCh ||= new BroadcastChannel('rp-raceads')).postMessage(1); }
 function saveBlocked(b) { localStorage.setItem('rp-local-blocked', JSON.stringify(b)); (blkCh ||= new BroadcastChannel('rp-blocked')).postMessage(1); }
 
 function localTransport() {
-  let ch = null, pch = null, cch = null, bch = null, me = null, race = null, mine = null, pres = {}, sent = null;
+  let ch = null, pch = null, cch = null, bch = null, ach = null, me = null, race = null, mine = null, pres = {}, sent = null;
   const pid = newId();
   const copy = () => race && JSON.parse(JSON.stringify(race));
   // race changes are applied here and posted to the other tabs, which apply them the same way
@@ -148,8 +162,11 @@ function localTransport() {
   const post = (m) => { ch?.postMessage(m); apply(m); };
   const t = {
     kind: 'local', pid,
-    onPlayer() {}, onState() {}, onLeave() {}, onRace() {}, onSay() {}, onPresence() {}, onChat() {}, onBlocked() {}, onSendFail() {},
+    onPlayer() {}, onState() {}, onLeave() {}, onRace() {}, onSay() {}, onPresence() {}, onChat() {}, onBlocked() {}, onSendFail() {}, onRaceAds() {},
     isAdmin: new URLSearchParams(location.search).has('admin'),   // (testing only: ?net=local&admin)
+    // race announcements: in this browser's storage, shared by its tabs
+    raceAd(a) { if (!mine) return; const all = localAds(); all[pid] = { ...a, m: mine.m, l: 1, t: Date.now() }; saveAds(all); t.onRaceAds(all); },
+    raceAdClear() { const all = localAds(); if (all[pid]) { delete all[pid]; saveAds(all); t.onRaceAds(all); } },
     now: () => Date.now(),
     // the block list lives in this browser's storage, shared by its tabs
     block(who, name) { if (t.isAdmin) { const b = blockedList(); b[who] = { n: name, t: Date.now() }; saveBlocked(b); t.onBlocked(b); } },
@@ -166,6 +183,9 @@ function localTransport() {
       me = info; sent = null;
       bch = new BroadcastChannel('rp-blocked');
       bch.onmessage = () => t.onBlocked(blockedList());
+      ach = new BroadcastChannel('rp-raceads');
+      ach.onmessage = () => t.onRaceAds(localAds());
+      setTimeout(() => t.onRaceAds(localAds()), 0);
       setTimeout(() => t.onBlocked(blockedList()), 0);
       // presence: every tab on every map shares one channel
       mine = { n: info.name, c: info.car, m: mapId, l: 1 };
@@ -191,7 +211,7 @@ function localTransport() {
         else if (m.type.startsWith('race') || m.type === 'rider' || m.type === 'result') apply(m);
         if (m.type === 'hello' && race) ch.postMessage({ type: 'race', r: race });
       };
-      addEventListener('pagehide', () => { ch?.postMessage({ type: 'bye', pid }); pch?.postMessage({ pid, e: null }); });
+      addEventListener('pagehide', () => { ch?.postMessage({ type: 'bye', pid }); pch?.postMessage({ pid, e: null }); t.raceAdClear(); });
       ch.postMessage({ type: 'hello', pid, info: me });
       return { lobby: `${mapId}-1`, n: 1 };
     },
@@ -208,7 +228,8 @@ function localTransport() {
     leave() {
       ch?.postMessage({ type: 'bye', pid }); ch?.close(); ch = null; race = null;
       pch?.postMessage({ pid, e: null }); pch?.close(); pch = null; mine = null; pres = {}; t.onPresence({});
-      cch?.close(); cch = null; bch?.close(); bch = null; sent = null;
+      t.raceAdClear();
+      cch?.close(); cch = null; bch?.close(); bch = null; ach?.close(); ach = null; sent = null;
     },
   };
   return t;

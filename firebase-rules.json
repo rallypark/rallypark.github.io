@@ -140,6 +140,40 @@
           }
         }
       },
+      "raceads": {
+        ".read": "auth != null",
+        "$pid": {
+          ".write": "auth != null && auth.uid === $pid && !root.child('v2/blocked').child(auth.uid).exists()",
+          ".validate": "newData.hasChildren(['id', 'n', 'm', 'l', 'line', 'ln', 'at', 't'])",
+          "id": {
+            ".validate": "newData.isString() && newData.val().length <= 12"
+          },
+          "n": {
+            ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
+          },
+          "m": {
+            ".validate": "newData.isString() && newData.val().matches(/^(green|canyon|snow|freeway)$/)"
+          },
+          "l": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 49 && newData.val() % 1 === 0"
+          },
+          "line": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9-]{1,32}$/)"
+          },
+          "ln": {
+            ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,40}$/)"
+          },
+          "at": {
+            ".validate": "newData.isNumber() && newData.val() > now && newData.val() < now + 60000"
+          },
+          "t": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
       "admins": {
         "$uid": {
           ".read": "auth != null && auth.uid === $uid"

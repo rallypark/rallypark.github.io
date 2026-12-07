@@ -22,6 +22,7 @@ export class Multiplayer {
     this.everyone = new Map();       // everyone online on every map but you: pid -> { name, car, map, lobby }
     this.blocked = new Map();        // players an admin has blocked: pid -> name (hidden, and the rules refuse their writes)
     this.pending = new Map();        // positions of players not (yet) in the lobby list
+    this.raceAds = new Map();        // races being hosted anywhere (every map): host pid -> { id, name, map, lobby, line, lineName, at }
     this.lobby = null;
     this.sendT = 0;
     this.tagsEl = document.getElementById('tags');
@@ -35,6 +36,7 @@ export class Multiplayer {
     this.t.onPresence = (all) => this.presence(all);
     this.t.onChat = (pid, v) => this.chatIn(pid, v);
     this.t.onBlocked = (list) => this.blockList(list);
+    this.t.onRaceAds = (all) => this.adsIn(all);
     this.t.onSendFail = () => { this.mv.needTp = true; };     // (the database said no: next one goes as a teleport)
     this.onChat = () => {};
     this.t.onSay = (pid, m) => { const p = this.remotes.get(pid); if (p && !this.blocked.has(pid)) this.toast(`🎉 ${p.info.name} ${m}`); };
@@ -83,6 +85,18 @@ export class Multiplayer {
   }
 
   updateMe(me) { if (this.joined) this.t.update(me); }
+
+  // races hosted on any map (from other players, so checked before use)
+  adsIn(all) {
+    this.raceAds.clear();
+    for (const [pid, a] of Object.entries(all || {})) {
+      if (pid === this.t.pid || this.blocked.has(pid) || !a || typeof a !== 'object') continue;
+      const lobby = Number(a.l), at = Number(a.at);
+      if (!/^(green|canyon|snow|freeway)$/.test(a.m) || !Number.isInteger(lobby) || lobby < 1 || lobby > 49 || !Number.isFinite(at) || typeof a.id !== 'string' || typeof a.line !== 'string') continue;
+      this.raceAds.set(pid, { id: a.id.slice(0, 12), name: String(a.n || 'Player').slice(0, 16), map: a.m, lobby, line: a.line.slice(0, 32), lineName: String(a.ln || '').slice(0, 40), at });
+    }
+    this.onChange();
+  }
 
   // ---------------------------------------------------------------- blocking (admins only)
   get isAdmin() { return !!this.t?.isAdmin; }

@@ -17,7 +17,7 @@ import { Weather } from './weather.js';
 import { LineTimer, fmtTime } from './lineTimer.js';
 import { createLeaderboard } from './net/leaderboard.js';
 import { Multiplayer } from './net/multiplayer.js';
-import { Race } from './race.js';
+import { Race, RACE_LOCK } from './race.js';
 import { Traffic } from './traffic.js';
 import { RunGuard } from './runGuard.js';
 
@@ -288,6 +288,16 @@ const race = new Race(mp, {
   lineByKey,
   playing: () => state === 'playing',
   icon: carIcon, fmt: fmtTime, esc,
+  // a race being hosted on another map or lobby: an invite, and J (or a click) goes there and joins
+  otherInvite() {
+    const b = otherRace();
+    return b ? `🏁 <b>${esc(b.a.name)}</b> is hosting a race on <b>${esc(b.a.lineName)}</b> · ${b.a.map === MAP_ID ? 'another lobby' : esc(MAPS.find((m) => m.id === b.a.map)?.name ?? b.a.map)} · <u>Join</u> (J) · ${Math.ceil(b.left / 1000)}s` : '';
+  },
+  joinOther() {
+    const b = otherRace();
+    if (!b) return;
+    goTo({ pid: b.pid, name: b.a.name, map: b.a.map, lobby: b.a.lobby, race: b.a.id, at: Date.now() });
+  },
   // put the car in its start-grid slot: side by side across the track, rows behind the start
   place(line, slot) {
     if (!line) return;
@@ -463,9 +473,16 @@ setCam(camMode, false);
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
-// chat with everyone online (every map): T or Enter. Typing stops the car's keys.
+// chat with everyone online (every map): T, Enter or the Chat button. Typing stops the car's keys.
 const chat = new Chat({ send: (t) => mp.chat(t), onOpen: () => keys.clear(), mapName: (id) => MAPS.find((m) => m.id === id)?.name ?? id, myMap: MAP_ID });
 mp.onChat = (m) => chat.add(m);
+{
+  const b = document.getElementById('chatBtn');
+  b.hidden = !chat.enabled;
+  b.addEventListener('pointerdown', (e) => e.preventDefault());               // (never takes the keyboard focus)
+  b.addEventListener('click', (e) => { e.preventDefault(); b.blur(); if (state === 'playing') chat.open(); });
+}
+let chatTipShown = false;
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape') { e.preventDefault(); onEscape(); return; }
   if (e.code === 'Tab') e.preventDefault();
@@ -1073,7 +1090,7 @@ const ui = createUI({
       if (v !== quality) { localStorage.setItem('rp-quality', v); if (params.has('q')) location.search = ''; else location.reload(); }
     } else if (k === 'sound') { audio.setMuted(v === 'off'); updateMuteLabel(); }
     else if (k === 'fps') { localStorage.setItem('rp-fps', v); fpsEl.style.display = v === 'on' ? '' : 'none'; }
-    else if (k === 'chat') { chat.setEnabled(v === 'on'); renderControls(); }
+    else if (k === 'chat') { chat.setEnabled(v === 'on'); document.getElementById('chatBtn').hidden = v !== 'on'; renderControls(); }
     refreshSettings();
   },
 });
@@ -1193,7 +1210,7 @@ const playersOpen = () => !playersEl.hidden;
 const MAP_NAME = Object.fromEntries(MAPS.map((m) => [m.id, m.name]));
 function drawPlayers() {
   const carName = (id) => VEHICLES.find((v) => v.id === id)?.name ?? '';
-  const off = race.riding ? ' disabled title="Not during a race"' : '';
+  const off = '';                                                    // (always there: using one in a race drops you out of it)
   const row = (name, car, btn) => `<div class="p-row"><div><div class="p-name">${esc(name)}</div><div class="p-car">${esc(carName(car))}</div></div>${btn}</div>`;
   const here = [...mp.remotes.values()].filter((p) => p.seen && !p.stale);
   // admins (you, set in the Firebase console) also get Block on everyone, and the blocked list
@@ -1239,7 +1256,8 @@ addEventListener('pointerdown', (e) => { if (playersOpen() && !e.target.closest(
 // put the car a few metres behind another player, facing the same way. Cancels any line run.
 function teleportTo(pid) {
   const p = mp.remotes.get(pid);
-  if (!p || !p.seen || p.stale || race.riding || state !== 'playing') return;
+  if (!p || !p.seen || p.stale || state !== 'playing') return;
+  race.quit();                                     // (teleporting away from a race drops you out of it)
   const f = new THREE.Vector3(0, 0, 1).applyQuaternion(p.quat);
   const yaw = Math.atan2(f.x, f.z), back = Math.hypot(f.x, f.z) > 0.2 ? 9 : 0;
   const x = p.pos.x - Math.sin(yaw) * back, z = p.pos.z - Math.cos(yaw) * back;
@@ -1257,29 +1275,58 @@ let pendingGo = null;
 try {
   const g = JSON.parse(sessionStorage.getItem('rp-goto') || 'null');
   sessionStorage.removeItem('rp-goto');
-  if (g && g.map === MAP_ID && Date.now() - g.at < 60000 && typeof g.pid === 'string' && Number.isInteger(g.lobby)) pendingGo = { ...g, at: Date.now() };
+  if (g && g.map === MAP_ID && Date.now() - g.at < 60000 && typeof g.pid === 'string' && Number.isInteger(g.lobby)) pendingGo = { ...g, race: typeof g.race === 'string' ? g.race : null, at: Date.now() };
 } catch { /* nothing to go to */ }
 function goToPlayer(pid) {
   const e = mp.everyone.get(pid);
-  if (!e || race.riding || state !== 'playing') return;
-  const go = { pid, name: e.name, map: e.map, lobby: e.lobby, at: Date.now() };
+  if (!e || state !== 'playing') return;
+  goTo({ pid, name: e.name, map: e.map, lobby: e.lobby, at: Date.now() });
+}
+// go to a map and lobby (go.race: and join that race there, else teleport to go.pid)
+function goTo(go) {
+  race.quit();
   if (timer.running) { timer.cancel(); timer.jump(); }
-  if (e.map === MAP_ID) {
-    mp.leave(); pendingGo = go; mp.join(MAP_ID, me(), e.lobby);
-    mp.toast(`Going to ${e.name}…`);
+  if (go.map === MAP_ID) {
+    mp.leave(); pendingGo = go; mp.join(MAP_ID, me(), go.lobby);
+    mp.toast(go.race ? `Joining ${go.name}’s race…` : `Going to ${go.name}…`);
     return;
   }
   sessionStorage.setItem('rp-goto', JSON.stringify(go));
-  switchMap(e.map);
+  switchMap(go.map);
 }
+// the soonest race being hosted somewhere else that you can still get to in time
+function otherRace() {
+  if (!mp.joined || race.racing) return null;
+  const now = race.now;
+  let best = null;
+  for (const [pid, a] of mp.raceAds) {
+    if (a.map === MAP_ID && a.lobby === mp.lobby?.n) continue;             // (this lobby's own race has its own invite)
+    const left = a.at - now - RACE_LOCK - (a.map === MAP_ID ? 2000 : 10000);   // (time to get there: switching map reloads the game)
+    if (left > 0 && (!best || a.at < best.a.at)) best = { pid, a, left };
+  }
+  return best;
+}
+let adsSeen = new Set();
 function goFrame() {
+  // a new race somewhere else: say so once
+  const b = mp.joined && otherRace();
+  if (b && !adsSeen.has(b.a.id)) { adsSeen.add(b.a.id); mp.toast(`🏁 ${b.a.name} is hosting a race on ${b.a.lineName} · press J to join`, 4); }
   if (!pendingGo || !mp.joined || state !== 'playing') return;
+  if (pendingGo.race) {                            // arrived to join a race: join it as soon as it shows up
+    if (race.riding) { pendingGo = null; return; }
+    if (race.race?.id === pendingGo.race) {
+      if (race.canJoin) race.join(); else mp.toast('Too late: that race has already started', 4);
+      pendingGo = null;
+    } else if (Date.now() - pendingGo.at > 15000) { mp.toast('Couldn’t join that race: it may have been cancelled', 4); pendingGo = null; }
+    return;
+  }
   const p = mp.remotes.get(pendingGo.pid);
   if (p?.seen && !p.stale) { pendingGo = null; teleportTo(p.pid); return; }
   if (Date.now() - pendingGo.at > 20000) { mp.toast(`Couldn't find ${pendingGo.name}: they may have left or their lobby is full`, 4); pendingGo = null; }
 }
 mp.onChange = () => {
   chat.canSend = mp.joined;
+  if (mp.joined && !chatTipShown) { chatTipShown = true; chat.system('💬 Press T (or the Chat button) to talk to everyone online, on every map'); }
   if (mp.blocked.size !== blockedSeen) { blockedSeen = mp.blocked.size; reboard(); }
   if (state.startsWith('settings')) refreshSettings();
   ui.setLobby(mp.statusText());
