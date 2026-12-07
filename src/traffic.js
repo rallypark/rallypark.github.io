@@ -211,33 +211,43 @@ function modelOf(def, envMap) {
   const groups = new Map(), lite = [];
   const wheelMeshes = new Set();
   for (const wh of vis.wheels || []) wh.steer.traverse((o) => wheelMeshes.add(o));
+  // every mesh, split by material: a mesh with several materials (car bodies: paint, glass, trim)
+  // becomes one piece per material. (Skipping those used to leave cars with no bodywork.)
   vis.root.traverse((o) => {
-    if (!o.isMesh || !o.visible || Array.isArray(o.material) || o.isInstancedMesh) return;
-    let g = o.geometry.clone();
-    if (g.index) g = g.toNonIndexed();
+    if (!o.isMesh || !o.visible || o.isInstancedMesh) return;
+    let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
     g.applyMatrix4(o.matrixWorld);
-    const keep = new THREE.BufferGeometry();
-    keep.setAttribute('position', g.attributes.position);
-    keep.setAttribute('normal', g.attributes.normal ?? (g.computeVertexNormals(), g.attributes.normal));
-    const n = g.attributes.position.count;
-    keep.setAttribute('uv', g.attributes.uv ?? new THREE.BufferAttribute(new Float32Array(n * 2), 2));
-    const vc = o.material.vertexColors;
-    if (vc) keep.setAttribute('color', g.attributes.color?.itemSize === 3 ? g.attributes.color : new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
-    const key = o.material.uuid;
-    if (!groups.has(key)) groups.set(key, { mat: o.material, geos: [] });
-    groups.get(key).geos.push(keep);
-    // light version: plain colours, no decals, simple wheels (added below)
-    if (wheelMeshes.has(o) || o.material.map || !o.material.color) return;
-    const col = o.material.color.clone();
-    if (o.material.transparent) col.multiplyScalar(0.25);
-    const lg = new THREE.BufferGeometry();
-    lg.setAttribute('position', keep.attributes.position);
-    lg.setAttribute('normal', keep.attributes.normal);
-    lg.setAttribute('uv', keep.attributes.uv);
-    const ca = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { ca[i * 3] = col.r; ca[i * 3 + 1] = col.g; ca[i * 3 + 2] = col.b; }
-    lg.setAttribute('color', new THREE.BufferAttribute(ca, 3));
-    lite.push(lg);
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const total = g.attributes.position.count;
+    const pieces = Array.isArray(o.material) && g.groups.length ? g.groups : [{ start: 0, count: total, materialIndex: 0 }];
+    for (const grp of pieces) {
+      const mat = mats[grp.materialIndex ?? 0];
+      if (!mat || mat.visible === false) continue;
+      const a0 = grp.start, n = Math.min(grp.count, total - a0);
+      if (n <= 0) continue;
+      const slice = (attr) => attr && new THREE.BufferAttribute(attr.array.slice(a0 * attr.itemSize, (a0 + n) * attr.itemSize), attr.itemSize);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      const keep = new THREE.BufferGeometry();
+      keep.setAttribute('position', slice(g.attributes.position));
+      keep.setAttribute('normal', slice(g.attributes.normal));
+      keep.setAttribute('uv', slice(g.attributes.uv) ?? new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+      if (mat.vertexColors) keep.setAttribute('color', g.attributes.color?.itemSize === 3 ? slice(g.attributes.color) : new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+      const key = mat.uuid;
+      if (!groups.has(key)) groups.set(key, { mat, geos: [] });
+      groups.get(key).geos.push(keep);
+      // light version: plain colours, no decals, simple wheels (added below)
+      if (wheelMeshes.has(o) || mat.map || !mat.color) continue;
+      const col = mat.color.clone();
+      if (mat.transparent) col.multiplyScalar(0.25);
+      const lg = new THREE.BufferGeometry();
+      lg.setAttribute('position', keep.attributes.position);
+      lg.setAttribute('normal', keep.attributes.normal);
+      lg.setAttribute('uv', keep.attributes.uv);
+      const ca = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { ca[i * 3] = col.r; ca[i * 3 + 1] = col.g; ca[i * 3 + 2] = col.b; }
+      lg.setAttribute('color', new THREE.BufferAttribute(ca, 3));
+      lite.push(lg);
+    }
   });
   for (const wh of vis.liteWheels === false ? [] : vis.wheels || []) {
     const p = new THREE.Vector3();

@@ -30,7 +30,7 @@
   <div id="touchnote" hidden>Rally Park is played with a keyboard. Open it on a computer for the full game.</div>
 
   <div id="hud">
-    <div></div>
+    <button id="menuBtn" tabindex="-1" title="Pause and menu (Esc)"><span class="m-bars"><i></i><i></i><i></i></span>Menu<kbd>Esc</kbd></button>
     <div class="right">
       <span id="wx"></span>
       <div id="onlineWrap"><span id="online"></span><div id="players" hidden></div></div>
@@ -41,6 +41,7 @@
   <div id="hint"></div>
 
   <div id="speedo">
+    <div id="nitro"><div class="n-label"><span class="n-name">Nitro</span><kbd>Shift</kbd></div><div class="n-bar"><i></i></div></div>
     <div class="gearrow"><span id="gear">1</span><span id="kmh">0</span></div>
     <small>km/h</small>
     <div id="rpm"><div id="rpmfill"></div></div>
@@ -48,6 +49,7 @@
   <div id="air"></div>
   <div id="camlabel"></div>
   <div id="run"></div>
+  <div id="offwarn"><div class="o-arrow"><svg viewBox="0 0 40 40"><path d="M20 3 L36 35 L20 27 L4 35 Z"/></svg></div><div class="o-title"></div><div class="o-count"></div><div class="o-sub"></div><div class="o-bar"><i></i></div></div>
   <div id="board"></div>
   <div id="raceboard"></div>
   <div id="countdown"></div>
@@ -87,6 +89,7 @@
   </div>
   <div id="tags"></div>
   <div id="toast"></div>
+  <div id="chat" hidden></div>
   <div id="ui"></div>
 
   <script type="module" src="src/main.js"></script>

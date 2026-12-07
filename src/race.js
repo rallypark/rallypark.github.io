@@ -15,7 +15,8 @@ export class Race {
   // hooks: name(), car(), lineByKey(key), place(line, slot), playing(), icon(carId), fmt(ms), esc(text)
   constructor(mp, hooks) {
     this.mp = mp; this.h = hooks;
-    this.race = null;           // current race from the server
+    this._race = null;          // current race from the server (see the race getter)
+    this.rodeId = null;         // the race we were on the grid for at GO (our time still counts if we drop off the list)
     this.wantJoin = null;       // race id we asked to host (join it when it arrives)
     this.slot = -1;             // grid slot we were placed in
     this.locked = false;        // grid re-placed at the lock
@@ -32,11 +33,16 @@ export class Race {
     mp.onRace = (r) => this.onRace(r);
   }
 
+  // the race, unless it's long dead (a host whose game crashed can leave one behind)
+  get race() { const r = this._race; return r && this.now - r.at < MAX_RACE + 60000 ? r : null; }
+  set race(r) { this._race = r; }
   get t() { return this.mp.t; }
   get pid() { return this.t?.pid; }
   get now() { return this.t ? this.t.now() : Date.now(); }
   get active() { return !!this.race; }
   get riding() { return !!this.race?.riders?.[this.pid]; }
+  // in this race: on the grid, or were at GO (and haven't sent a time yet)
+  get racing() { const r = this.race; return !!r && (this.riding || this.rodeId === r.id) && this.sentResult !== r.id; }
   get line() { return this.race ? this.h.lineByKey(this.race.line) : null; }
   // hold the car still while the countdown runs
   get frozen() { return this.riding && this.now < this.race.at; }
@@ -96,10 +102,19 @@ export class Race {
     if (r && this.riding && this.slot < 0) { this.slot = this.mySlot(); this.h.place(this.line, this.slot); }
   }
 
+  // what the race button under "Ride this line" says: [text, can press it]
+  hostButton() {
+    if (this.canJoin) return [`🏁 Join ${this.race.hn}'s race on ${this.line?.name ?? ''}`, true];
+    if (this.canHost) return ['🏁 Host a race on this line', true];
+    if (this.mp.status === 'connecting' || this.mp.status === 'idle') return ['🏁 Host a race · connecting…', false];
+    if (!this.mp.joined) return ['🏁 Races need you online', false];
+    return [`🏁 Race on ${this.line?.name ?? 'a line'} in progress · wait for it to finish`, false];
+  }
+
   // the line timer finished a run
   finished(lineKey) {
     const r = this.race;
-    if (!r || !this.riding || r.line !== lineKey || this.sentResult === r.id || this.now < r.at) return;
+    if (!r || !(this.riding || this.rodeId === r.id) || r.line !== lineKey || this.sentResult === r.id || this.now < r.at) return;
     this.sentResult = r.id;
     this.t.raceResult(r.id, { n: this.h.name(), t: Math.round(this.now - r.at), c: this.h.car() });
   }
@@ -136,11 +151,10 @@ export class Race {
 
   update(carPos) {
     const r = this.race, now = this.now, playing = this.h.playing();
-    // other cars on the grid are see-through (no crashes) until just after GO
-    this.mp.ghostAll = !!r && this.riding && now < r.at + 2000;
     let count = '', invite = '', board = '';
     if (r) {
       const d = r.at - now, line = this.line;
+      if (this.riding && d <= 0) this.rodeId = r.id;
       if (this.riding) {
         // grid is final: everyone moves into their slot
         if (!this.locked && d < LOCK) { this.locked = true; const s = this.mySlot(); if (s !== this.slot) { this.slot = s; this.h.place(line, s); } }
@@ -150,7 +164,7 @@ export class Race {
         else if (d > -1000) count = '<div class="c-big go">GO!</div>';
       } else if (d > LOCK) invite = `🏁 <b>${this.h.esc(r.hn)}</b> is hosting a race on <b>${this.h.esc(line?.name ?? '')}</b> · press <b>J</b> to join · ${Math.ceil((d - LOCK) / 1000)}s`;
       // live order once it's started (riders and anyone who's finished)
-      if (d < 0 && (this.riding || r.results?.[this.pid])) {
+      if (d < 0 && (this.riding || this.rodeId === r.id || r.results?.[this.pid])) {
         const rows = this.standings(r, carPos);
         board = `${this.boardHtml(r, rows, `Race · ${this.h.fmt(Math.max(0, -d))}`)}`;
         // host ends it: everyone done, a minute after the winner, or way too long

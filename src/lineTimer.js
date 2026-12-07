@@ -4,8 +4,10 @@
 // and the run is cancelled.
 
 const CHECK_EVERY = 10;      // path points (4 m each) between checkpoints = 40 m
+const WARN_LINE = 45;        // metres from the line before the "head back" warning shows
 const OFF_LINE = 65;         // metres from the line before the "off line" countdown starts
-const OFF_TIME = 2.5;        // seconds you can be off the line
+const OFF_TIME = 3;          // seconds you can be off the line before the run is cancelled
+const LOW_TIME = 0.5;        // seconds below a freeway deck before the run is cancelled
 
 export class LineTimer {
   constructor(lines) {
@@ -77,14 +79,16 @@ export class LineTimer {
       // wandered off?
       const a = r.next > 0 ? r.line.checks[r.next - 1] : [r.line.start.x, 0, r.line.start.z];
       const b = r.next < r.line.checks.length ? r.line.checks[r.next] : [r.line.finish.x, 0, r.line.finish.z];
-      if (segDist(p, a, b) > OFF_LINE) { r.off += dt; if (r.off > OFF_TIME) return this.cancel('Left the line'); }
+      const d = segDist(p, a, b);
+      r.dist = d; r.back = closest(p, a, b);      // (for the "head back" warning)
+      if (d > OFF_LINE) { r.off += dt; if (r.off > OFF_TIME) return this.cancel('You went too far off the line'); }
       else r.off = 0;
       // raised lines (freeway decks): dropping well below the deck ends the run
       if (r.line.info.deck && pos.y !== undefined) {
         const P = r.line.info.path; let bi = 0, bd = Infinity;
         for (let k = Math.max(0, r.near - 12); k < Math.min(P.length, r.near + 13); k++) { const d = (P[k][0] - p.x) ** 2 + (P[k][2] - p.z) ** 2; if (d < bd) { bd = d; bi = k; } }
         r.near = bi;
-        if (pos.y < P[bi][1] - 7) { r.low = (r.low || 0) + dt; if (r.low > 0.5) return this.cancel('Fell off the freeway'); }
+        if (pos.y < P[bi][1] - 7) { r.low = (r.low || 0) + dt; if (r.low > LOW_TIME) return this.cancel('Fell off the freeway'); }
         else r.low = 0;
       }
       if (r.t > 600) return this.cancel('Too slow');
@@ -107,14 +111,23 @@ export class LineTimer {
   get time() { return this.run ? this.run.t * 1000 : 0; }
   get line() { return this.run?.line.info ?? null; }
   // the latest checkpoint passed this run: { i, t (ms) } or null
+  // off-line warning for the HUD: null, or { level: 'near' | 'off', left (seconds until the run is
+  // cancelled, 'off' only), total (the full countdown), to: { x, z } the nearest point back on the line }
+  get warn() {
+    const r = this.run;
+    if (!r || r.dist === undefined || r.dist < WARN_LINE) return null;
+    return { level: r.off > 0 ? 'off' : 'near', left: Math.max(0, OFF_TIME - r.off), total: OFF_TIME, to: r.back };
+  }
   get split() { const r = this.run; return r && r.next > 0 ? { i: r.next - 1, t: r.splits[r.next - 1] } : null; }
 }
 
-function segDist(p, a, b) {
+// nearest point to p on the segment a-b (flat)
+function closest(p, a, b) {
   const ax = a[0], az = a[2], bx = b[0] - ax, bz = b[2] - az, L2 = bx * bx + bz * bz || 1;
   const t = Math.max(0, Math.min(1, ((p.x - ax) * bx + (p.z - az) * bz) / L2));
-  return Math.hypot(p.x - ax - bx * t, p.z - az - bz * t);
+  return { x: ax + bx * t, z: az + bz * t };
 }
+function segDist(p, a, b) { const c = closest(p, a, b); return Math.hypot(p.x - c.x, p.z - c.z); }
 
 export function fmtTime(ms) {
   const s = ms / 1000, m = Math.floor(s / 60);

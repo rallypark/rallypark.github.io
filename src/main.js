@@ -5,11 +5,12 @@ import { MEDALS } from './maps/medals.js';
 import { FlyCamera } from './flyCam.js';
 import { ChaseCamera } from './chaseCam.js';
 import { createPhysics } from './physics.js';
-import { CarPhysics } from './carPhysics.js';
+import { CarPhysics, NITRO } from './carPhysics.js';
 import { VEHICLES } from './vehicles/index.js';
 import { Dust } from './dust.js';
 import { CarAudio } from './audio/carAudio.js';
-import { createUI } from './ui/menu.js';
+import { createUI, MAPS } from './ui/menu.js';
+import { Chat } from './ui/chat.js';
 import { createGarage, restWheels } from './ui/garage.js';
 import { CinematicCamera } from './cinematicCam.js';
 import { Weather } from './weather.js';
@@ -166,16 +167,56 @@ function nearestLine() {
   for (const l of map.lines) for (let k = 0; k < l.path.length; k += 3) { const q = l.path[k], d = (q[0] - p.x) ** 2 + (q[2] - p.z) ** 2; if (d < bd) { bd = d; best = l; } }
   return best;
 }
+// ---- off-line warning: amber "head back" when you drift away from the line, then a red 3-2-1
+// countdown (with beeps) once you're far enough off that the run will be cancelled, and a big
+// "Run cancelled" banner if it is. The arrow points back to the line.
+const offEl = document.getElementById('offwarn');
+const offPart = Object.fromEntries(['arrow', 'title', 'count', 'sub', 'bar'].map((k) => [k, offEl.querySelector('.o-' + k)]));
+let offCancelUntil = 0, offShown = '', offTick = 0;
+const camDir = new THREE.Vector3();
+function offSet(level, title, count, sub) {
+  const key = level + '|' + title + '|' + count + '|' + sub;
+  if (key === offShown) return;
+  offShown = key;
+  offEl.className = level ? 'show ' + level : '';
+  document.body.classList.toggle('off-warn', !!level);
+  offPart.title.textContent = title; offPart.count.textContent = count; offPart.sub.innerHTML = sub;
+}
+function offCancel(name, reason, hint) {
+  offCancelUntil = performance.now() + 3000; offTick = 0;
+  offSet('cancel', 'Run cancelled', '', `${esc(name)} · ${esc(reason)}<div class="o-hint">${esc(hint)}</div>`);
+  audio.chime('cancel');
+}
+function offWarnFrame(now) {
+  if (now < offCancelUntil) return;                      // (the cancelled banner stays up for a moment)
+  const w = state === 'playing' && timer.running ? timer.warn : null;
+  if (!w) { offSet('', '', '', ''); offTick = 0; return; }
+  // arrow: which way the line is, seen from the camera (straight up = ahead)
+  const p = car.body.translation();
+  camera.getWorldDirection(camDir);
+  const dx = w.to.x - p.x, dz = w.to.z - p.z, ang = Math.atan2(dx * -camDir.z + dz * camDir.x, dx * camDir.x + dz * camDir.z);
+  offPart.arrow.style.transform = `rotate(${ang.toFixed(3)}rad)`;
+  if (w.level === 'near') { offSet('near', 'Head back to the line', '', ''); offTick = 0; return; }
+  const n = Math.ceil(w.left);
+  offSet('off', 'Off the line', String(n), 'Get back on the line or your run is cancelled');
+  offEl.classList.toggle('blink', (now % 500) < 250);
+  offPart.bar.firstChild.style.width = (w.left / w.total * 100).toFixed(1) + '%';
+  if (n !== offTick) { offTick = n; audio.chime('warn'); }
+}
 function runMsg(html, secs) { runEl.innerHTML = html; runEl.classList.add('show'); runMsgUntil = performance.now() + secs * 1000; }
 function timerFrame(dt) {
   const ev = state === 'playing' && !flying ? timer.update(dt, carPos) : (timer.jump(), null);
-  if (ev?.type === 'start') { boardLine = ev.line; boardDirty = true; runMsgUntil = 0; ghostStart(ev.line); guard.start(car); }
+  if (ev?.type === 'start') { boardLine = ev.line; boardDirty = true; runMsgUntil = 0; offCancelUntil = 0; ghostStart(ev.line); guard.start(car); runNitro = performance.now() - nitroAt < 4000; }
   if (ev?.type === 'cancel') ghostStop();
-  if (ev?.type === 'cancel') runMsg(`<div class="r-name">${esc(ev.line.name)}</div><div class="r-sub">Run cancelled · ${ev.reason}</div>`, 2.5);
-  // fell off a freeway deck: straight back to the start of the line
-  if (ev?.type === 'cancel' && ev.reason.startsWith('Fell')) {
-    const li = map.lines.findIndex((l) => l.key === ev.line.key);
-    setTimeout(() => { if (state === 'playing' && !timer.running && !race.riding) { rideIdx = li; restartLine(); } }, 1400);
+  // fell off a freeway deck, or your run ended in a race: straight back to the start of the line
+  // (in a race the clock keeps going, so it's back on the line fast rather than a lost time)
+  const inRace = race.racing && race.line?.key === ev?.line?.key;
+  if (ev?.type === 'cancel') {
+    const li = map.lines.findIndex((l) => l.key === ev.line.key), auto = ev.reason.startsWith('Fell') || inRace;
+    if (li >= 0) rideIdx = li;                     // (so R takes you back to this line)
+    runMsgUntil = 0;
+    offCancel(ev.line.name, ev.reason, inRace ? 'Back to the start · the race clock keeps going' : auto ? 'Back to the start' : 'Press R to try again');
+    if (auto) setTimeout(() => { if (state === 'playing' && !timer.running && (inRace || !race.riding)) { rideIdx = li; restartLine(); } }, 1400);
   }
   if (ev?.type === 'finish') {
     const line = ev.line, prev = myBest(line.key), t = ev.time;
@@ -185,6 +226,14 @@ function timerFrame(dt) {
     const medal = got >= 0 ? `<div class="r-medal">${MEDAL[got][0]} ${MEDAL[got][1]}${had < 0 || got < had ? ' medal!' : ''}</div>` : line.medals ? `<div class="r-sub">Bronze is ${fmtTime(line.medals[2])}</div>` : '';
     runMsg(`<div class="r-name">${esc(line.name)}</div><div class="r-time">${fmtTime(t)}</div>${medal}<div class="r-sub${prev === null || t < prev ? ' good' : ''}">${verdict}</div>`, 5);
     const minT = MIN_T[line.key], cheat = guard.finish(car);
+    if (runNitro && !cheat) {
+      // nitro run (a race, or boosted into the start): counts for the race, but not for times or the ghost
+      runMsg(`<div class="r-name">${esc(line.name)}</div><div class="r-time">${fmtTime(t)}</div><div class="r-sub">Nitro used · not saved to the leaderboard</div>`, 5);
+      ghostStop();
+      race.finished(line.key);
+      runNitro = car.nitroOn;                                  // (a lap starts again straight away)
+      return;
+    }
     if ((minT && t < minT) || cheat) {
       // quicker than any car can really do it, or the car did something impossible: don't save it
       runMsg(`<div class="r-name">${esc(line.name)}</div><div class="r-time">${fmtTime(t)}</div><div class="r-sub">${cheat ? `Not saved · ${cheat}` : 'Too quick to be real · not saved'}</div>`, 5);
@@ -205,10 +254,12 @@ function timerFrame(dt) {
     // split: ahead (green) or behind (red) your best at the last checkpoint
     const sp = timer.split, ref = sp && ghost.best?.s?.[sp.i];
     const split = ref != null ? `<div class="r-split ${sp.t <= ref ? 'good' : 'bad'}">${sp.t <= ref ? '−' : '+'}${((Math.abs(sp.t - ref)) / 1000).toFixed(2)}</div>` : '';
-    runEl.innerHTML = `<div class="r-name">${esc(L.name)}</div><div class="r-time">${fmtTime(timer.time)}</div>${split}${target}${best !== null ? `<div class="r-sub">Best ${fmtTime(best)}</div>` : ''}`;
+    const sub = runNitro ? '<div class="r-sub">Nitro used · this time won’t be saved</div>' : best !== null ? `<div class="r-sub">Best ${fmtTime(best)}</div>` : '';
+    runEl.innerHTML = `<div class="r-name">${esc(L.name)}</div><div class="r-time">${fmtTime(timer.time)}</div>${split}${target}${sub}`;
     ghostFrame();
     runEl.classList.add('show');
   } else if (now > runMsgUntil) runEl.classList.remove('show');
+  offWarnFrame(now);
   // leaderboard: during a run, just after one, or while Tab is held
   const tab = keys.has('Tab') && state === 'playing';
   const show = state === 'playing' && (timer.running || now < boardUntil || tab);
@@ -289,6 +340,7 @@ function ghostFrame() {
   // play back
   const vis = ghost.vis;
   if (!vis) return;
+  if (race.racing) { vis.root.visible = false; return; }        // (no ghost in a race: it gets confused with the real riders)
   const f = ghost.best.f, n = f.length / 7, i = Math.floor(tt);
   if (i >= n - 1) { vis.root.visible = false; return; }
   const k = tt - i, a = i * 7, b = a + 7;
@@ -314,7 +366,7 @@ function toggleGhost() {
   localStorage.setItem('rp-ghost', ghost.on ? 'on' : 'off');
   if (!ghost.on && ghost.vis) { ghost.vis.root.visible = false; ghost.vis = null; }
   else if (ghost.on && timer.running && ghost.best?.f?.length) ghost.vis = ghostModel(ghost.best.c);
-  camLabel.textContent = ghost.on ? 'Ghost on' : 'Ghost off'; camLabel.classList.add('show');
+  camLabel.textContent = !ghost.on ? 'Ghost off' : race.racing ? 'Ghost on (hidden in races)' : 'Ghost on'; camLabel.classList.add('show');
   clearTimeout(camLabelT); camLabelT = setTimeout(() => camLabel.classList.remove('show'), 1300);
 }
 
@@ -405,6 +457,9 @@ setCam(camMode, false);
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
+// chat with everyone online (every map): T or Enter. Typing stops the car's keys.
+const chat = new Chat({ send: (t) => mp.chat(t), onOpen: () => keys.clear(), mapName: (id) => MAPS.find((m) => m.id === id)?.name ?? id, myMap: MAP_ID });
+mp.onChat = (m) => chat.add(m);
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape') { e.preventDefault(); onEscape(); return; }
   if (e.code === 'Tab') e.preventDefault();
@@ -423,6 +478,8 @@ addEventListener('keydown', (e) => {
   if (state !== 'playing') return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
+  // T or Enter: chat (preventDefault so the T isn't typed into the box)
+  if ((e.code === 'KeyT' || e.code === 'Enter') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); chat.open(); return; }
   keys.add(e.code);
   if (e.code === 'KeyM') { audio.setMuted(!audio.muted); updateMuteLabel(); }
   if (e.code === 'KeyR' && !race.backToGrid()) restartLine();
@@ -450,11 +507,27 @@ addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 const down = (...codes) => codes.some((c) => keys.has(c));
 
+// ---------------------------------------------------------------- nitro (Shift)
+// Free roam and races only: never on a timed run (it would beat everyone who rode it without).
+// A run that used it (a race, or boosting into the start gate) isn't saved to the leaderboard.
+let nitroAt = -1e9, runNitro = false;
+const nitroAllowed = () => !timer.running || race.racing;
+const nitroEl = document.getElementById('nitro'), nitroBar = nitroEl.querySelector('.n-bar i'), nitroName = nitroEl.querySelector('.n-name');
+let nitroShown = '';
+function nitroFrame(now) {
+  const on = car.nitroOn && state === 'playing';
+  if (on) { nitroAt = now; if (timer.running) runNitro = true; }
+  audio.nitro(on);
+  chase.boost = on;
+  const allowed = nitroAllowed(), cls = !allowed ? 'off' : on ? 'on' : car.nitroFuel < NITRO.min ? 'low' : '';
+  if (cls !== nitroShown) { nitroShown = cls; nitroEl.className = cls; nitroName.textContent = allowed ? 'Nitro' : 'No nitro in timed runs'; }
+  nitroBar.style.width = (car.nitroFuel * 100).toFixed(1) + '%';
+}
 function readInput() {
   if (DEV && window.__rpFrozen) return;
   const inp = car.input;
-  if (flying || state !== 'playing') { Object.assign(inp, { throttle: 0, brake: 0, steer: 0, handbrake: false, pitch: 0, roll: 0 }); return; }
-  if (race.frozen) { Object.assign(inp, { throttle: 0, brake: 0, steer: 0, handbrake: true, pitch: 0, roll: 0 }); return; }
+  if (flying || state !== 'playing') { Object.assign(inp, { throttle: 0, brake: 0, steer: 0, handbrake: false, pitch: 0, roll: 0, nitro: false }); return; }
+  if (race.frozen) { Object.assign(inp, { throttle: 0, brake: 0, steer: 0, handbrake: true, pitch: 0, roll: 0, nitro: false }); return; }
   const up = down('KeyW', 'ArrowUp') ? 1 : 0;
   const dn = down('KeyS', 'ArrowDown') ? 1 : 0;
   const left = down('KeyA', 'ArrowLeft') ? 1 : 0;
@@ -463,6 +536,7 @@ function readInput() {
   inp.brake = dn;
   inp.steer = left - right;
   inp.handbrake = down('Space');
+  inp.nitro = down('ShiftLeft', 'ShiftRight') && nitroAllowed();
   inp.pitch = up - dn;
   inp.roll = left - right;
 }
@@ -669,6 +743,13 @@ function detectImpacts(pv, wasGrounded, airBefore) {
 }
 
 const muteEl = document.getElementById('mute');
+// on-screen Menu button: does what Esc does (some players don't know about Esc). It never takes the
+// keyboard focus, so Space (handbrake) can't press it again by accident
+{
+  const b = document.getElementById('menuBtn');
+  b.addEventListener('pointerdown', (e) => e.preventDefault());
+  b.addEventListener('click', (e) => { e.preventDefault(); b.blur(); if (state === 'playing') onEscape(); });
+}
 function updateMuteLabel() { muteEl.textContent = audio.muted ? 'Muted' : ''; muteEl.style.display = audio.muted ? '' : 'none'; }
 updateMuteLabel();
 
@@ -753,7 +834,7 @@ function frame(now) {
     car.surfaceGrip = (map.gripAt ? map.gripAt(cp.x, cp.z) : 1) * weather.grip;   // snow and sandstorms are slippy (rain isn't)
     car.step(STEP);
     if (race.frozen) { const v = car.body.linvel(); car.body.setLinvel({ x: v.x * 0.8, y: v.y, z: v.z * 0.8 }, true); }   // parked on the grid
-    mp.stepPhysics(STEP, car.body.translation());
+    mp.stepPhysics(STEP);
     traffic?.step(STEP, car);
     world.step();
     if (timer.running) guard.step(car, STEP);
@@ -803,8 +884,9 @@ function frame(now) {
     wheelY: carVis.wheels.map((w) => w.steer.position.y), air: car.airTime > 0.15, horn: hornOn });
   effects(dt);
   timerFrame(dt * timeScale);
+  goFrame();
   race.update(carPos);
-  if (state === 'lines') ui.setHostBtn(race.canJoin ? `🏁 Join ${race.race.hn}'s race on ${race.line?.name ?? ''}` : race.canHost ? '🏁 Host a race on this line' : '');
+  if (state === 'lines') ui.setHostBtn(...race.hostButton());          // (always there: greyed out with the reason when you can't)
   soundUpdate(dt);
   dust.update(dt, renderer.domElement.height / Q.pixelRatio);
   smoke.update(dt, renderer.domElement.height / Q.pixelRatio);
@@ -828,6 +910,7 @@ function frame(now) {
   renderer.render(scene, camera);
 
   kmhEl.textContent = Math.round(Math.abs(car.speed) * 3.6);
+  nitroFrame(now);
   frames++; fpsT += dt;
   if (fpsT >= 0.5) {
     const fps = frames / fpsT;
@@ -878,6 +961,8 @@ function renderControls() {
     ${row(k('C'), `Camera: <b>${['Chase', 'First person', 'Cinematic'][camMode]}</b>`, 'c-cam')}
     ${row(k('R'), map.lines.length ? 'Restart line' : 'Reset car')}
     ${row(k('E'), 'Horn')}
+    ${row('<kbd class="wide">Shift</kbd>', 'Nitro <span class="c-dim">(not in timed runs)</span>')}
+    ${chat.enabled ? row(k('T'), 'Chat') : ''}
     ${row('<kbd class="wide">Drag</kbd>', 'Look around')}
     ${row('<kbd class="wide">W W</kbd><kbd class="wide">S S</kbd>', 'Flip <span class="c-dim">(double-tap)</span>', 'c-flip')}
     ${row('<kbd class="wide">A A</kbd><kbd class="wide">D D</kbd>', 'Barrel roll <span class="c-dim">(double-tap)</span>', 'c-flip')}
@@ -965,10 +1050,7 @@ const ui = createUI({
   back() { onEscape(); },
   play(id) {
     if (!id || id === MAP_ID) { startGame(); return; }
-    // a different map: save the choice and reload straight into it
-    localStorage.setItem('rp-map', id);
-    sessionStorage.setItem('rp-autoplay', '1');
-    if (params.has('map')) { params.set('map', id); location.search = params.toString(); } else location.reload();
+    switchMap(id);
   },
   resume() { setState('playing'); },
   reset(toStart) { resetCar(toStart); setState('playing'); },
@@ -985,11 +1067,12 @@ const ui = createUI({
       if (v !== quality) { localStorage.setItem('rp-quality', v); if (params.has('q')) location.search = ''; else location.reload(); }
     } else if (k === 'sound') { audio.setMuted(v === 'off'); updateMuteLabel(); }
     else if (k === 'fps') { localStorage.setItem('rp-fps', v); fpsEl.style.display = v === 'on' ? '' : 'none'; }
+    else if (k === 'chat') { chat.setEnabled(v === 'on'); renderControls(); }
     refreshSettings();
   },
 });
 function refreshSettings() {
-  ui.setSettings({ quality, sound: audio.muted ? 'off' : 'on', fps: localStorage.getItem('rp-fps') === 'on' ? 'on' : 'off',
+  ui.setSettings({ quality, sound: audio.muted ? 'off' : 'on', fps: localStorage.getItem('rp-fps') === 'on' ? 'on' : 'off', chat: chat.enabled ? 'on' : 'off',
     note: 'Use Low on slower laptops. Changing graphics reloads the game.' });
 }
 function showGarage() {
@@ -1034,7 +1117,7 @@ function startGame(toLines = true) {
   // spread players out round the start so they don't land on top of each other
   const a = Math.random() * Math.PI * 2, rr = 6 + Math.random() * 12;
   spawnVehicle(vehicleIdx, { x: map.spawn.x + Math.cos(a) * rr, z: map.spawn.z + Math.sin(a) * rr * 0.5 }, map.spawn.heading);
-  mp.join(MAP_ID, me());
+  mp.join(MAP_ID, me(), pendingGo?.lobby);
   flying = fly.active = false;
   startAudio();
   hintPending = true; ridden = false;
@@ -1058,6 +1141,7 @@ function onEscape() {
 }
 function setState(s) {
   state = s;
+  if (s !== 'playing') chat.close();
   ui.setCarName(VEHICLES[vehicleIdx].name);
   keys.clear();
   if (s !== 'playing') document.exitPointerLock?.();
@@ -1088,25 +1172,48 @@ function renderThumb() {
   return renderer.domElement.toDataURL('image/jpeg', 0.82);
 }
 ui.setMapName(map.name);
+// a different map: save the choice and reload straight into it
+function switchMap(id) {
+  localStorage.setItem('rp-map', id);
+  sessionStorage.setItem('rp-autoplay', '1');
+  if (params.has('map')) { params.set('map', id); location.search = params.toString(); } else location.reload();
+}
 const onlineEl = document.getElementById('online'), playersEl = document.getElementById('players');
-// the "N online" pill opens a list of everyone in your lobby, each with a button to teleport to them
+// the "N online" pill opens a list of everyone online on every map. Players in your lobby get a
+// Teleport button; players somewhere else (another map or lobby) get Go: it takes you to their map
+// and lobby, then teleports you to them when they show up
 const playersOpen = () => !playersEl.hidden;
+const MAP_NAME = Object.fromEntries(MAPS.map((m) => [m.id, m.name]));
 function drawPlayers() {
-  const list = [...mp.remotes.values()].filter((p) => p.seen && !p.stale);
   const carName = (id) => VEHICLES.find((v) => v.id === id)?.name ?? '';
-  const html = `<div class="p-head">Players in your lobby</div>` + (list.length
-    ? list.map((p) => `<div class="p-row"><div><div class="p-name">${esc(p.info.name)}</div><div class="p-car">${esc(carName(p.info.car))}</div></div>`
-      + `<button data-pid="${esc(p.pid)}"${race.riding ? ' disabled title="Not during a race"' : ''}>Teleport</button></div>`).join('')
+  const off = race.riding ? ' disabled title="Not during a race"' : '';
+  const row = (name, car, btn) => `<div class="p-row"><div><div class="p-name">${esc(name)}</div><div class="p-car">${esc(carName(car))}</div></div>${btn}</div>`;
+  const here = [...mp.remotes.values()].filter((p) => p.seen && !p.stale);
+  let html = `<div class="p-head">In your lobby</div>` + (here.length
+    ? here.map((p) => row(p.info.name, p.info.car, `<button data-pid="${esc(p.pid)}"${off}>Teleport</button>`)).join('')
     : `<div class="p-empty">No one else here yet</div>`);
+  // everyone else, by map (your map's other lobbies first)
+  const groups = new Map();
+  for (const [pid, e] of mp.everyone) {
+    if (mp.remotes.has(pid) || (e.map === MAP_ID && e.lobby === mp.lobby?.n)) continue;
+    const key = e.map + '-' + e.lobby;
+    if (!groups.has(key)) groups.set(key, { e, list: [] });
+    groups.get(key).list.push([pid, e]);
+  }
+  const order = [...groups.values()].sort((a, b) => (b.e.map === MAP_ID) - (a.e.map === MAP_ID) || a.e.map.localeCompare(b.e.map) || a.e.lobby - b.e.lobby);
+  for (const { e, list } of order) {
+    html += `<div class="p-head">${esc(MAP_NAME[e.map] ?? e.map)}${e.map === MAP_ID || [...groups.values()].filter((g) => g.e.map === e.map).length > 1 ? ` · lobby ${e.lobby}` : ''}</div>`;
+    html += list.map(([pid, p]) => row(p.name, p.car, `<button class="go" data-go="${esc(pid)}"${off}>Go</button>`)).join('');
+  }
   if (html !== playersEl._html) playersEl.innerHTML = playersEl._html = html;   // (only when it changes, so the buttons stay clickable)
 }
 const showPlayers = (on) => { playersEl.hidden = !on; document.body.classList.toggle('players-open', on); if (on) drawPlayers(); };
 onlineEl.addEventListener('click', () => showPlayers(!playersOpen()));
 playersEl.addEventListener('click', (e) => {
-  const btn = e.target.closest('button[data-pid]');
+  const btn = e.target.closest('button[data-pid], button[data-go]');
   if (!btn) return;
   btn.blur();                                     // (so Space doesn't press it again)
-  teleportTo(btn.dataset.pid);
+  if (btn.dataset.go) goToPlayer(btn.dataset.go); else teleportTo(btn.dataset.pid);
   showPlayers(false);
 });
 addEventListener('pointerdown', (e) => { if (playersOpen() && !e.target.closest('#onlineWrap')) showPlayers(false); });
@@ -1124,9 +1231,37 @@ function teleportTo(pid) {
   chase.snap();
   mp.toast(`Teleported to ${p.info.name}`);
 }
+// Go: to a player on another map (reload into that map, then their lobby) or in another lobby here
+// (switch lobby). Once they show up in the new lobby, goFrame teleports you to them.
+let pendingGo = null;
+try {
+  const g = JSON.parse(sessionStorage.getItem('rp-goto') || 'null');
+  sessionStorage.removeItem('rp-goto');
+  if (g && g.map === MAP_ID && Date.now() - g.at < 60000 && typeof g.pid === 'string' && Number.isInteger(g.lobby)) pendingGo = { ...g, at: Date.now() };
+} catch { /* nothing to go to */ }
+function goToPlayer(pid) {
+  const e = mp.everyone.get(pid);
+  if (!e || race.riding || state !== 'playing') return;
+  const go = { pid, name: e.name, map: e.map, lobby: e.lobby, at: Date.now() };
+  if (timer.running) { timer.cancel(); timer.jump(); }
+  if (e.map === MAP_ID) {
+    mp.leave(); pendingGo = go; mp.join(MAP_ID, me(), e.lobby);
+    mp.toast(`Going to ${e.name}…`);
+    return;
+  }
+  sessionStorage.setItem('rp-goto', JSON.stringify(go));
+  switchMap(e.map);
+}
+function goFrame() {
+  if (!pendingGo || !mp.joined || state !== 'playing') return;
+  const p = mp.remotes.get(pendingGo.pid);
+  if (p?.seen && !p.stale) { pendingGo = null; teleportTo(p.pid); return; }
+  if (Date.now() - pendingGo.at > 20000) { mp.toast(`Couldn't find ${pendingGo.name}: they may have left or their lobby is full`, 4); pendingGo = null; }
+}
 mp.onChange = () => {
+  chat.canSend = mp.joined;
   ui.setLobby(mp.statusText());
-  onlineEl.textContent = mp.joined ? `${mp.count} online` : mp.status === 'connecting' ? 'Connecting…' : '';
+  onlineEl.textContent = mp.joined ? `${mp.total} online` : mp.status === 'connecting' ? 'Connecting…' : '';
   onlineEl.style.display = onlineEl.textContent ? '' : 'none';
   onlineEl.classList.toggle('drop', mp.joined);
   if (!mp.joined) showPlayers(false);
@@ -1138,7 +1273,7 @@ ui.setCarName(VEHICLES[vehicleIdx].name);
 const savedName = localStorage.getItem('rp-name');
 if (savedName) ui.setName(cleanName(savedName));
 setState(savedName ? 'menu' : 'name');
-if (savedName && sessionStorage.getItem('rp-autoplay')) { sessionStorage.removeItem('rp-autoplay'); startGame(); }
+if (savedName && sessionStorage.getItem('rp-autoplay')) { sessionStorage.removeItem('rp-autoplay'); startGame(!pendingGo); }   // (going to a player: straight in, no lines picker)
 
 document.getElementById('loading').classList.add('hide');
-if (DEV) window.__rp = { race, ghost, weather, timer, lb, get boards() { return boards; }, renderer, setCam, cine, mp, renderThumb, lineStep, lineRide, setState: (x) => setState(x), get state() { return state; }, startGame: (toLines = false) => startGame(toLines), audio, map, camera, get car() { return car; }, get carVis() { return carVis; }, switchVehicle, setVehicle: (id) => { const p = car.body.translation(); spawnVehicle(VEHICLES.findIndex((v) => v.id === id), p, car.yaw()); }, keys, chase, fly, setFly: (v) => { flying = fly.active = v; }, resetCar, world, ff: (n, inp) => { for (let i = 0; i < n; i++) { Object.assign(car.input, inp); car.step(STEP); mp.stepPhysics(STEP, car.body.translation()); world.step(); } capturePose(curPos, curQuat); prevPos.copy(curPos); prevQuat.copy(curQuat); } }; // for debugging in the console
+if (DEV) window.__rp = { race, ghost, weather, timer, lb, get boards() { return boards; }, renderer, setCam, cine, mp, renderThumb, lineStep, lineRide, setState: (x) => setState(x), get state() { return state; }, startGame: (toLines = false) => startGame(toLines), audio, map, camera, get car() { return car; }, get carVis() { return carVis; }, switchVehicle, setVehicle: (id) => { const p = car.body.translation(); spawnVehicle(VEHICLES.findIndex((v) => v.id === id), p, car.yaw()); }, keys, chase, fly, setFly: (v) => { flying = fly.active = v; }, resetCar, world, ff: (n, inp) => { for (let i = 0; i < n; i++) { Object.assign(car.input, inp); car.step(STEP); mp.stepPhysics(STEP); world.step(); } capturePose(curPos, curQuat); prevPos.copy(curPos); prevQuat.copy(curQuat); } }; // for debugging in the console

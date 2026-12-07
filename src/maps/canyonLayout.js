@@ -26,10 +26,10 @@ export const SCALE = HALF / 768;
 const WEST_UP = 10;                        // west plateau is this much higher than the east
 
 export const GAPS = {
-  'hl-1': 41, 'hl-2': 43, 'hl-3': 40, 'hl-4': 46, 'hl-up': 46, 'hl-canyon': 69.5, 'hl-5': 39.5, 'hl-6': 40.5,
-  'cg-1': 53.5, 'cg-2': 65.5, 'cg-3': 48.5, 'cg-4': 63.5, 'cg-canyon': 95.5, 'cg-5': 58, 'cg-6': 50, 'cg-7': 50.5, 'cg-8': 53,
-  'mc-1': 57.5, 'mc-2': 45.5, 'mc-canyon': 143, 'mc-3': 52, 'mc-4': 46, 'mc-5': 54.5,
-  'dc-1': 56, 'dc-2': 45.5, 'dc-canyon': 103.5, 'dc-3': 62.5, 'dc-4': 46.5, 'dc-back': 97, 'dc-5': 64, 'dc-6': 46,
+  'hl-1': 49.5, 'hl-2': 57.5, 'hl-3': 49, 'hl-4': 56, 'hl-up': 55, 'hl-canyon': 84, 'hl-5': 48.5, 'hl-6': 48,
+  'cg-1': 59, 'cg-2': 64.5, 'cg-3': 50, 'cg-4': 61.5, 'cg-canyon': 95, 'cg-5': 58, 'cg-6': 49.5, 'cg-7': 49.5, 'cg-8': 54,
+  'mc-1': 59, 'mc-2': 53, 'mc-canyon': 119, 'mc-3': 58.5, 'mc-4': 54.5, 'mc-5': 50,
+  'dc-1': 57.5, 'dc-2': 51, 'dc-canyon': 95, 'dc-3': 65.5, 'dc-4': 51.5, 'dc-back': 76.5, 'dc-5': 65, 'dc-6': 51.5,
 };
 const G = (k) => (globalThis.__GAPS && globalThis.__GAPS[k]) ?? GAPS[k];
 // long landings, so a fast car on a gap sized for slower ones still comes down on a slope

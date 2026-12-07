@@ -10,8 +10,8 @@ export const GREEN_ENV = {
 };
 
 export const MAP_DEFS = {
-  green: { build: buildGreenField, env: GREEN_ENV, board: 'green4' },   // board: leaderboard key (bumped when the lines are rebuilt: green4 = Dec 2026)
-  canyon: { build: buildCanyon, env: CANYON_ENV, board: 'canyon2' },   // (canyon2 = rebuilt lines, Dec 2026)
-  snow: { build: buildSnowMountain, env: SNOW_ENV, board: 'snow2' },   // (snow2 = rebuilt lines, Dec 2026)
-  freeway: { build: buildFreeway, env: FREEWAY_ENV, board: 'freeway2' },   // (freeway2 = rebuilt as an interchange, Dec 2026)
+  green: { build: buildGreenField, env: GREEN_ENV, board: 'green5' },   // board: leaderboard key (bumped when the lines or cars change: 5 = every car the same stats, Dec 2026)
+  canyon: { build: buildCanyon, env: CANYON_ENV, board: 'canyon3' },   // (canyon3 = same stats for every car)
+  snow: { build: buildSnowMountain, env: SNOW_ENV, board: 'snow3' },   // (snow3 = same stats for every car)
+  freeway: { build: buildFreeway, env: FREEWAY_ENV, board: 'freeway3' },   // (freeway3 = same stats for every car)
 };

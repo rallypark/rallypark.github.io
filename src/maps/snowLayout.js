@@ -35,11 +35,11 @@ export const LIFT = { x: -560, z0: 470, z1: -900 };
 const STEPS = [[-850, -620, 60], [-340, -90, 55], [250, 470, 45]];
 
 export const GAPS = {
-  'vf-1': 36.5, 'vf-2': 40.5, 'vf-3': 40, 'vf-4': 41, 'vf-5': 46, 'vf-6': 45.5,
-  'fr-1': 52.5, 'fr-2': 48, 'fr-3': 47.5, 'fr-crev': 46.5, 'fr-4': 60, 'fr-5': 57, 'fr-6': 67, 'fr-7': 62.5,
-  'gg-1': 61.5, 'gg-crev1': 49, 'gg-2': 52, 'gg-4': 52.5, 'gg-crev2': 60.5,
-  'av-t1': 59, 'av-1': 81, 'av-2': 111.5,
-  'bm-crev': 104.5, 'bm-t1': 45, 'bm-1': 46.5, 'bm-3': 109.5,
+  'vf-1': 45, 'vf-2': 43.5, 'vf-3': 42, 'vf-4': 45, 'vf-5': 52.5, 'vf-6': 53,
+  'fr-1': 51, 'fr-2': 47.5, 'fr-3': 44.5, 'fr-crev': 46, 'fr-4': 54.5, 'fr-5': 52.5, 'fr-6': 60.5, 'fr-7': 62.5,
+  'gg-1': 61.5, 'gg-crev1': 48.5, 'gg-2': 53, 'gg-4': 52, 'gg-crev2': 58,
+  'av-t1': 60, 'av-1': 75, 'av-2': 91,
+  'bm-crev': 84, 'bm-t1': 88.5, 'bm-1': 61, 'bm-3': 92,
 };
 const G = (k) => (globalThis.__GAPS && globalThis.__GAPS[k]) ?? GAPS[k];
 const gap = (name, o) => ({ ...o, name, gap: G(name), land: o.land ?? Math.max(40, G(name)) });

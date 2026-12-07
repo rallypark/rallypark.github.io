@@ -1,9 +1,8 @@
 // Multiplayer: other players' cars, their nametags, and sending our own car.
 //
 // Each player drives their own car on their own computer and sends where it is 10 times a
-// second. Other cars are drawn smoothly between updates (we predict ahead with their speed),
-// and each one is a solid "kinematic" body, so you crash into them. You can't shove them
-// though: their owner's physics decides where they go.
+// second. Other cars are drawn smoothly between updates (we predict ahead with their speed).
+// They're see-through: no collisions between players, so nobody gets launched in a race.
 
 import * as THREE from 'three';
 import { MAX_PLAYERS } from './config.js';
@@ -19,6 +18,7 @@ export class Multiplayer {
     this.t = pickTransport(params);
     this.status = this.t ? 'idle' : 'off';
     this.remotes = new Map();
+    this.everyone = new Map();       // everyone online on every map but you: pid -> { name, car, map, lobby }
     this.lobby = null;
     this.sendT = 0;
     this.tagsEl = document.getElementById('tags');
@@ -29,12 +29,17 @@ export class Multiplayer {
     this.t.onState = (pid, s) => this.playerState(pid, s);
     this.t.onLeave = (pid) => this.remove(pid, true);
     this.t.onRace = (r) => this.onRace(r);
+    this.t.onPresence = (all) => this.presence(all);
+    this.t.onChat = (pid, v) => this.chatIn(pid, v);
+    this.onChat = () => {};
     this.t.onSay = (pid, m) => { const p = this.remotes.get(pid); if (p) this.toast(`🎉 ${p.info.name} ${m}`); };
     this.onRace = () => {};
   }
 
   get joined() { return this.status === 'online'; }
   get count() { let n = 1; for (const p of this.remotes.values()) if (p.seen && !p.stale) n++; return n; }
+  // everyone online on every map (you included); never less than your own lobby
+  get total() { let n = 1; for (const [pid] of this.everyone) if (!this.remotes.has(pid) || this.remotes.get(pid).seen) n++; return Math.max(n, this.count); }
 
   statusText() {
     if (this.status === 'off') return 'Single player';
@@ -44,11 +49,11 @@ export class Multiplayer {
     return '';
   }
 
-  async join(mapId, me) {
+  async join(mapId, me, lobby = null) {
     if (!this.t || this.status === 'online' || this.status === 'connecting') return;
     this.status = 'connecting'; this.onChange();
     try {
-      this.lobby = await this.t.join(mapId, me);
+      this.lobby = await this.t.join(mapId, me, lobby);
       this.status = 'online';
     } catch (e) {
       console.warn('multiplayer:', e);
@@ -66,7 +71,30 @@ export class Multiplayer {
   }
 
   updateMe(me) { if (this.joined) this.t.update(me); }
+
+  // the presence list (from other players, so it's checked before use)
+  presence(all) {
+    const cars = new Set(this.vehicles.map((v) => v.id));
+    this.everyone.clear();
+    for (const [pid, e] of Object.entries(all || {})) {
+      if (pid === this.t.pid || !e || typeof e !== 'object' || pid.length > 64) continue;
+      const lobby = Number(e.l), map = String(e.m);
+      if (!/^(green|canyon|snow|freeway)$/.test(map) || !Number.isInteger(lobby) || lobby < 1 || lobby > 49) continue;
+      this.everyone.set(pid, { name: String(e.n || 'Player').slice(0, 16), car: cars.has(e.c) ? e.c : 'rally', map, lobby });
+    }
+    this.onChange();
+  }
   say(text) { if (this.joined) this.t.say(text); }
+
+  // chat (to everyone online, on every map)
+  chat(text) { if (this.joined) this.t.chat(text); }
+  chatIn(pid, v) {
+    if (!v || typeof v !== 'object' || typeof v.m !== 'string') return;
+    const text = v.m.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim().slice(0, 100);
+    if (!text) return;
+    const map = /^(green|canyon|snow|freeway)$/.test(v.p) ? v.p : null;
+    this.onChat({ pid, name: String(v.n || 'Player').slice(0, 16), text, map });
+  }
 
   // ---------------------------------------------------------------- incoming
   playerInfo(pid, info) {
@@ -102,7 +130,7 @@ export class Multiplayer {
     if (horn && !p.horn && this.audio) p.horn = this.audio.makeHorn(p.info.car);
     p.hornOn = horn;
     p.recvT = performance.now() / 1000;
-    if (!p.seen || p.stale) { p.pos.copy(T.pos); p.quat.copy(T.quat); p.ghost = true; p.wasSolid = false; }
+    if (!p.seen || p.stale) { p.pos.copy(T.pos); p.quat.copy(T.quat); }
     p.seen = true; p.stale = false;
     p.vis.root.visible = true;
     this.onChange();
@@ -126,7 +154,6 @@ export class Multiplayer {
   buildCar(p) {
     p.horn?.dispose(); p.horn = null;          // a different car has a different horn
     if (p.vis) { this.scene.remove(p.vis.root); p.vis.root.traverse((o) => o.geometry?.dispose()); }
-    if (p.body) this.world.removeRigidBody(p.body);
     const def = this.vehicles.find((v) => v.id === p.info.car) || this.vehicles[0];
     const sp = def.spec, w = sp.wheels;
     p.def = def; p.spec = sp;
@@ -140,18 +167,7 @@ export class Multiplayer {
     // height for the nametag: top of the model
     const box = new THREE.Box3().setFromObject(p.vis.root);
     p.tagH = box.max.y - p.vis.root.position.y + 0.7;
-    // solid body you can crash into: chassis + a box down to the wheels + the cabin
-    const R = this.RAPIER, h = sp.half;
-    p.body = this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(p.pos.x, p.pos.y, p.pos.z));
-    const col = (desc) => this.world.createCollider(desc.setFriction(0.5).setRestitution(0.15), p.body);
-    col(R.ColliderDesc.cuboid(h.x, h.y, h.z));
-    const bottom = (w.y ?? 0) - w.rest * 0.75 - w.radius;
-    const lowHalf = Math.max(0.1, (-h.y - bottom) / 2);
-    col(R.ColliderDesc.cuboid(Math.max(h.x, w.x + 0.12), lowHalf, Math.max(h.z, (w.zFront - w.zRear) / 2 + w.radius * 0.8))
-      .setTranslation(0, -h.y - lowHalf, (w.zFront + w.zRear) / 2));
-    if (sp.cabin) col(R.ColliderDesc.cuboid(sp.cabin.x, sp.cabin.y, sp.cabin.z).setTranslation(0, sp.cabin.oy, sp.cabin.oz ?? 0));
-    p.body.setEnabled(false);
-    p.ghost = true; p.wasSolid = false;
+    // (other players are see-through: no collisions, so nobody gets launched when cars touch)
   }
 
   remove(pid, announce) {
@@ -160,7 +176,6 @@ export class Multiplayer {
     if (announce && p.announced) this.toast(`${p.info.name} left`);
     this.scene.remove(p.vis.root);
     p.vis.root.traverse((o) => o.geometry?.dispose());
-    if (p.body) this.world.removeRigidBody(p.body);
     p.horn?.dispose();
     p.tag.remove();
     this.remotes.delete(pid);
@@ -169,36 +184,22 @@ export class Multiplayer {
 
   // ---------------------------------------------------------------- every physics step
   // predict where each car is now from its last update + speed, and ease towards it
-  // `local` = our car's position. A car that appears or teleports on top of us stays a ghost
-  // (no collisions) until we're apart, otherwise the overlap would fling us into the sky.
-  stepPhysics(dt, local) {
+  stepPhysics(dt) {
     const now = performance.now() / 1000, k = 1 - Math.exp(-dt * 12);
-    const jumped = local && this.lastLocal && this.lastLocal.distanceToSquared(local) > 100;
-    if (local) (this.lastLocal ??= new THREE.Vector3()).copy(local);
     for (const p of this.remotes.values()) {
       if (!p.seen) continue;
       const age = now - p.recvT;
       if (age > GONE) { this.remove(p.pid, true); continue; }
-      if (age > STALE && !p.stale) { p.stale = true; p.vis.root.visible = false; p.body.setEnabled(false); this.onChange(); }
+      if (age > STALE && !p.stale) { p.stale = true; p.vis.root.visible = false; this.onChange(); }
       if (p.stale) continue;
       const a = Math.min(age, 0.35), T = p.target;
       _v.copy(T.vel).multiplyScalar(a).add(T.pos);
-      if (p.pos.distanceToSquared(_v) > 144) { p.pos.copy(_v); p.ghost = true; } else p.pos.lerp(_v, k);
-      if (jumped || this.ghostAll) p.ghost = true;
-      if (local) {
-        const near = p.pos.distanceToSquared(local) < 36;
-        if (p.ghost && !near) p.ghost = false;
-        if (!p.wasSolid && !p.ghost) p.ghost = near;     // just became visible right on top of us
-      }
-      p.body.setEnabled(!p.ghost);
-      p.wasSolid = !p.ghost;
+      if (p.pos.distanceToSquared(_v) > 144) p.pos.copy(_v); else p.pos.lerp(_v, k);
       if (p.spoofUntil > now) _q.setFromAxisAngle(_up, Math.atan2(T.vel.x, T.vel.z) || 0);   // spinbot: just show it upright
       else _q.setFromAxisAngle(_up, T.wy * a).multiply(T.quat);
       // never turn faster than a real flip (so faked spins can't whirl about on your screen)
       const ang = p.quat.angleTo(_q), maxTurn = 14 * dt;
       p.quat.slerp(_q, ang > maxTurn / k ? maxTurn / ang : k);
-      p.body.setNextKinematicTranslation(p.pos);
-      p.body.setNextKinematicRotation(p.quat);
     }
   }
 

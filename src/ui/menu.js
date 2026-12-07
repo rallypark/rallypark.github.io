@@ -104,6 +104,7 @@ export function createUI(on) {
         <div class="card-head"><h2>Settings</h2><button class="back" data-back>Done</button></div>
         <div class="row"><span>Graphics</span><div class="seg" id="s-quality"><button data-v="low">Low</button><button data-v="high">High</button></div></div>
         <div class="row"><span>Sound</span><div class="seg" id="s-sound"><button data-v="off">Off</button><button data-v="on">On</button></div></div>
+        <div class="row"><span>Chat</span><div class="seg" id="s-chat"><button data-v="off">Off</button><button data-v="on">On</button></div></div>
         <div class="row"><span>Show FPS</span><div class="seg" id="s-fps"><button data-v="off">Off</button><button data-v="on">On</button></div></div>
         <p class="muted small" id="s-note"></p>
       </div>
@@ -112,6 +113,7 @@ export function createUI(on) {
   seg('s-quality', (v) => on.setting('quality', v));
   seg('s-sound', (v) => on.setting('sound', v));
   seg('s-fps', (v) => on.setting('fps', v));
+  seg('s-chat', (v) => on.setting('chat', v));
 
   // ---------------------------------------------------------------- pause: just car, line, main menu
   const pauseEl = add('paused', $(`
@@ -129,7 +131,7 @@ export function createUI(on) {
     </div>`));
   const keyList = (freeride) => [
     ['W A S D', 'drive'], ['Space', 'handbrake'], ['W W / S S', 'front / back flip (double-tap in the air)'], ['A A / D D', 'barrel roll (double-tap in the air)'], ['W S / A D', 'tilt in the air'],
-    ['R', freeride ? 'reset the car' : 'restart the line'], ['E', 'horn'], ['C', 'camera'], ['Drag', 'look around'],
+    ['R', freeride ? 'reset the car' : 'restart the line'], ['E', 'horn'], ['C', 'camera'], ['Drag', 'look around'], ['T', 'chat'], ['Shift', 'nitro (free roam and races, not timed runs)'],
     ...(freeride ? [] : [['Tab', 'line times'], ['G', 'ghost on / off']]), ['M', 'mute'],
   ].map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('');
   pauseEl.querySelector('#p-keys').innerHTML = keyList(false);
@@ -156,7 +158,7 @@ export function createUI(on) {
         <button class="btn primary" id="l-ride">Ride this line</button>
         <button class="arrow" id="l-next" aria-label="Next">›</button>
         <div class="count" id="l-count"></div>
-        <button class="btn race-btn" id="l-race" hidden>🏁 Host a race on this line</button>
+        <button class="btn race-btn" id="l-race">🏁 Host a race on this line</button>
       </div>
     </div>`));
   linesEl.querySelector('#l-prev').onclick = () => on.lineStep(-1);
@@ -185,9 +187,9 @@ export function createUI(on) {
     setFreeride(on) { pauseEl.querySelector('#p-keys').innerHTML = keyList(on); },
     setLobby(t) { pauseEl.querySelector('#p-lobby').textContent = t; },
     setMapThumb(id, url) { const t = mapsEl.querySelector(`[data-thumb="${id}"]`); if (t) t.style.backgroundImage = `url(${url})`; },
-    setSettings({ quality, sound, fps, note }) {
+    setSettings({ quality, sound, fps, chat, note }) {
       const mark = (id, v) => setEl.querySelectorAll(`#${id} button`).forEach((b) => b.classList.toggle('on', b.dataset.v === v));
-      mark('s-quality', quality); mark('s-sound', sound); mark('s-fps', fps);
+      mark('s-quality', quality); mark('s-sound', sound); mark('s-fps', fps); mark('s-chat', chat);
       setEl.querySelector('#s-note').textContent = note || '';
     },
     setLine(line, i, n) {
@@ -201,7 +203,7 @@ export function createUI(on) {
       const cars = line.carNames ? line.carNames.slice(0, 4).join(' · ') + (line.carNames.length > 4 ? ` +${line.carNames.length - 4} more` : '') : 'Any car';
       linesEl.querySelector('#l-cars').innerHTML = `<div class="eyebrow">Recommended cars</div><div>${esc(cars)}</div>`;
     },
-    setHostBtn(text) { const b = linesEl.querySelector('#l-race'); if (b.textContent !== text) b.textContent = text; b.hidden = !text; },
+    setHostBtn(text, enabled = true) { const b = linesEl.querySelector('#l-race'); if (b.textContent !== text) b.textContent = text; b.hidden = false; b.disabled = !enabled; },
     setLineBoard(html) { linesEl.querySelector('#l-board').innerHTML = html; },
     setGarage(def, i, n, selected) {
       garageEl.querySelector('#g-name').textContent = def.name;
@@ -210,8 +212,7 @@ export function createUI(on) {
       const f = def.facts;
       garageEl.querySelector('#g-facts').innerHTML =
         `<div><b>${f.top}</b><span>km/h top</span></div><div><b>${f.zeroTo100}s</b><span>0–100</span></div><div><b>${f.drive}</b><span>drive</span></div>`;
-      garageEl.querySelector('#g-stats').innerHTML = Object.entries(def.stats).map(([k, v]) =>
-        `<div class="stat"><span>${k}</span><div class="bar"><i style="width:${v * 10}%"></i></div></div>`).join('');
+      garageEl.querySelector('#g-stats').innerHTML = '<div class="g-same">Every car has the same speed, grip and handling. Pick the one you like the look of.</div>';
       const sel = garageEl.querySelector('#g-select');
       sel.textContent = selected ? 'Selected' : 'Select';
       sel.classList.toggle('done', selected);

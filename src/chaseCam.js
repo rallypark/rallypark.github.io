@@ -138,7 +138,7 @@ export class ChaseCamera {
   }
 
   fov(dt, speed, base = 62) {
-    const target = base + Math.min(16, Math.abs(speed) * 0.4);
+    const target = base + Math.min(16, Math.abs(speed) * 0.4) + (this.boost ? 9 : 0);   // (boost: nitro widens the view)
     this.camera.fov += (target - this.camera.fov) * (1 - Math.exp(-dt * 3));
     this.camera.updateProjectionMatrix();
   }

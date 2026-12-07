@@ -30,6 +30,11 @@ export const RALLY_CAR = {
 
 // every car builds speed this much slower than its full engine force (jumps are about timing your run-up)
 export const ACCEL = 0.5;
+// nitro (Shift, with the throttle on): much more push and a higher top speed while the tank lasts.
+// force: engine force × this · top: top speed × this · burn: seconds a full tank lasts ·
+// refill: seconds to fill it from empty · wait: seconds after letting go before it refills ·
+// min: how full it has to be to start boosting again
+export const NITRO = { force: 1.9, top: 1.35, burn: 3.5, refill: 12, wait: 0.8, min: 0.15 };
 
 export class CarPhysics {
   constructor(RAPIER, world, spawn, spec = RALLY_CAR) {
@@ -89,7 +94,7 @@ export class CarPhysics {
     });
     this.vehicle = v;
 
-    this.input = { throttle: 0, brake: 0, steer: 0, handbrake: false, pitch: 0, roll: 0 };
+    this.input = { throttle: 0, brake: 0, steer: 0, handbrake: false, pitch: 0, roll: 0, nitro: false };
     this.soak = 0;            // seconds of extra shock damping left after a landing
     this.flip = null;         // a trick in progress (see startFlip)
     this.trick = null;        // the last trick: { name, ok } (main.js reads and clears it)
@@ -99,6 +104,9 @@ export class CarPhysics {
     this.upsideDownTime = 0;
     this.drift = 0;        // 0..1, how "in a drift" the car is
     this.boost = 0;        // turbo boost 0..1 (cars with turboLag)
+    this.nitroFuel = 1;    // nitro tank 0..1
+    this.nitroOn = false;  // boosting right now
+    this.nitroIdle = 0;    // seconds since the last boost
     this.slip = 0;         // slide angle in radians
     this.prevSlip = 0;
     this.prevVh = null;    // direction of travel going into the last physics step (cornering cap)
@@ -139,6 +147,15 @@ export class CarPhysics {
       else engine = -s.engine.force * 0.7 * inp.brake * Math.max(0, 1 - (-speed / s.engine.reverseSpeed) ** 2);
     }
     if (inp.throttle === 0 && inp.brake === 0) brake = 1.2;  // gentle rolling resistance
+    // nitro: more push and a higher top speed while it lasts (needs the throttle on and going forwards)
+    this.nitroOn = !!inp.nitro && inp.throttle > 0 && speed > -1 && this.nitroFuel >= (this.nitroOn ? 0.001 : NITRO.min);
+    if (this.nitroOn) {
+      this.nitroFuel = Math.max(0, this.nitroFuel - dt / NITRO.burn);
+      this.nitroIdle = 0;
+      // (the extra push builds up over the first ~60 km/h, so light cars don't wheelie off the line)
+      const extra = (NITRO.force - 1) * Math.min(1, Math.max(0, (speed - 5) / 12));
+      engine = s.engine.force * ACCEL * (1 + extra) * inp.throttle * Math.max(0, 1 - (speed / (s.engine.topSpeed * NITRO.top)) ** 4);
+    } else if ((this.nitroIdle += dt) > NITRO.wait) this.nitroFuel = Math.min(1, this.nitroFuel + dt / NITRO.refill);
     // turbo lag: power builds as the turbo spools up, and drops off fast when you lift
     if (s.turboLag) {
       const want = inp.throttle > 0 || inp.brake > 0 ? 1 : 0;

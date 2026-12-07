@@ -29,7 +29,7 @@
             }
           },
           "race": {
-            ".write": "auth != null && $lobby.matches(/^(green|canyon|snow|freeway)-[0-9]{1,2}$/) && (!newData.exists() || newData.child('host').val() === auth.uid) && (!data.exists() || data.child('host').val() === auth.uid || data.child('at').val() < now - 900000)",
+            ".write": "auth != null && $lobby.matches(/^(green|canyon|snow|freeway)-[0-9]{1,2}$/) && (!newData.exists() || newData.child('host').val() === auth.uid) && (!data.exists() || data.child('host').val() === auth.uid || data.child('at').val() < now - 660000 || !data.parent().child('players').child(data.child('host').val()).exists())",
             "id": {
               ".validate": "newData.isString() && newData.val().length <= 12"
             },
@@ -69,9 +69,56 @@
           }
         }
       },
+      "presence": {
+        ".read": "auth != null",
+        "$pid": {
+          ".write": "auth != null && auth.uid === $pid",
+          ".validate": "newData.hasChildren(['n', 'c', 'm', 'l', 't'])",
+          "n": {
+            ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
+          },
+          "c": {
+            ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
+          },
+          "m": {
+            ".validate": "newData.isString() && newData.val().matches(/^(green|canyon|snow|freeway)$/)"
+          },
+          "l": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 49 && newData.val() % 1 === 0"
+          },
+          "t": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "chat": {
+        ".read": "auth != null",
+        "$pid": {
+          ".write": "auth != null && auth.uid === $pid",
+          ".validate": "newData.hasChildren(['n', 'm', 'p', 't']) && (!data.exists() || data.child('t').val() < now - 1500)",
+          "n": {
+            ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
+          },
+          "m": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 100"
+          },
+          "p": {
+            ".validate": "newData.isString() && newData.val().matches(/^(green|canyon|snow|freeway)$/)"
+          },
+          "t": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
       "times": {
         ".read": true,
-        "green4": {
+        "green5": {
           "meadow-flow": {
             "$uid": {
               ".write": "auth != null && auth.uid === $uid",
@@ -80,7 +127,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 63000 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 67000 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -98,7 +145,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 57000 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 59000 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -116,7 +163,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 65000 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 67000 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -134,7 +181,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 54000 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 57000 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -152,7 +199,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 31000 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 32000 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -163,7 +210,7 @@
             }
           }
         },
-        "canyon2": {
+        "canyon3": {
           "hop-line": {
             "$uid": {
               ".write": "auth != null && auth.uid === $uid",
@@ -172,7 +219,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 44000 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 48000 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -190,7 +237,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 53000 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 55500 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -208,7 +255,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 44000 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 47000 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -226,7 +273,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 63000 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 67000 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -244,7 +291,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 39000 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 42500 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -255,7 +302,7 @@
             }
           }
         },
-        "snow2": {
+        "snow3": {
           "valley-flow": {
             "$uid": {
               ".write": "auth != null && auth.uid === $uid",
@@ -264,7 +311,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 39000 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 42000 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -282,7 +329,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 44000 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 46500 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -300,7 +347,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 25000 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 27000 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -318,7 +365,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 27000 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 28500 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -336,7 +383,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 38000 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 36000 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -347,7 +394,7 @@
             }
           }
         },
-        "freeway2": {
+        "freeway3": {
           "express-lane": {
             "$uid": {
               ".write": "auth != null && auth.uid === $uid",
@@ -356,7 +403,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 50000 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 51500 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -374,7 +421,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 53500 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 58000 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -392,7 +439,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 59000 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 64500 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -410,7 +457,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 53500 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 58500 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -428,7 +475,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 57500 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 63500 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"

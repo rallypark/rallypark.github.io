@@ -51,11 +51,11 @@ const DEAD_END_RUN = 480;                        // Dead End: straight on (over 
 
 // lip to landing edge (m), tuned by simulation: each gap sized so its target car clears it with a few metres to spare
 export const GAPS = {
-  'ex-1': 28.5, 'ex-2': 34, 'ex-3': 39, 'ex-4': 42.5, 'ex-5': 41.5,
-  'ms-1': 61, 'ms-2': 60.5, 'ms-3': 71, 'ms-4': 62, 'ms-5': 60,
-  'op-1': 75, 'op-2': 71.5, 'op-3': 84.5, 'op-4': 76, 'op-5': 75.5,
-  'fo-1': 87, 'fo-2': 108, 'fo-3': 89, 'fo-4': 103.5, 'fo-5': 78.5,
-  'de-1': 95, 'de-2': 108, 'de-3': 93, 'de-4': 95, 'de-send': 135.5,
+  'ex-1': 24, 'ex-2': 28.5, 'ex-3': 32.5, 'ex-4': 37.5, 'ex-5': 40,
+  'ms-1': 60.5, 'ms-2': 57, 'ms-3': 70, 'ms-4': 59, 'ms-5': 59.5,
+  'op-1': 71, 'op-2': 68.5, 'op-3': 79.5, 'op-4': 69, 'op-5': 75.5,
+  'fo-1': 72, 'fo-2': 93.5, 'fo-3': 70.5, 'fo-4': 88.5, 'fo-5': 67,
+  'de-1': 73, 'de-2': 89.5, 'de-3': 72, 'de-4': 73.5, 'de-send': 114,
 };
 const G = (k) => (globalThis.__GAPS && globalThis.__GAPS[k]) ?? GAPS[k];
 
@@ -67,13 +67,13 @@ const G = (k) => (globalThis.__GAPS && globalThis.__GAPS[k]) ?? GAPS[k];
 export const LINE_SPECS = [
   {
     key: 'express', name: 'Express Lane', level: 'easy', W: 7, H: 10,
-    desc: 'The low deck. Banked loops, five missing spans. Start here.',
+    desc: 'The low deck. Banked loops, five missing spans. Start here.',   // (long gentle kickers and long landings: light cars get flicked by steep ones, and flat out you overshoot a lot)
     jumps: [
-      { name: 'ex-1', at: ['n', 100], h: 1.2 },
-      { name: 'ex-2', at: ['n', 270], h: 1.4 },
-      { name: 'ex-3', at: ['m', 140], h: 1.5 },
-      { name: 'ex-4', at: ['s', 100], h: 1.6 },
-      { name: 'ex-5', at: ['s', 270], h: 1.7 },
+      { name: 'ex-1', at: ['n', 100], h: 1.2, land: 48, k: 16 },
+      { name: 'ex-2', at: ['n', 270], h: 1.4, land: 48, k: 16 },
+      { name: 'ex-3', at: ['m', 140], h: 1.5, land: 48, k: 16 },
+      { name: 'ex-4', at: ['s', 100], h: 1.6, land: 48, k: 16 },
+      { name: 'ex-5', at: ['s', 270], h: 1.7, land: 48, k: 16 },
     ],
   },
   {
@@ -218,7 +218,7 @@ function buildLine(spec) {
   const ctrl = [[at(['pad', LOOP.A]), 0], [at(['wx', LOOP.R - 22]), H]];
   const easeBase = (s) => (s <= ctrl[0][0] ? 0 : s >= ctrl[1][0] ? H : lerp(0, H, smoothstep(ctrl[0][0], ctrl[1][0], s)));
   const jumps = spec.jumps.map((j) => {
-    const lip = at(j.at), k = Math.max(9, j.h * 6.5), gap = G(j.name);
+    const lip = at(j.at), k = j.k ?? Math.max(9, j.h * 6.5), gap = G(j.name);          // (k: kicker length, longer = gentler)
     return { ...j, lip, k, gap, edge: lip + gap, land: j.land ?? Math.max(32, j.h * 11), step: j.step ?? 0 };   // (long landings: fast cars that overshoot still land on a slope)
   });
   const stepAt = (s) => jumps.reduce((a, j) => a + (s >= j.edge ? j.step : 0), 0);

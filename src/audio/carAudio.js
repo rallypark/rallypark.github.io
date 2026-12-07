@@ -160,6 +160,31 @@ export class CarAudio {
     s.connect(lp).connect(g).connect(this.master); s.start(t); s.stop(t + 3.6);
   }
 
+  // nitro: a whoosh when it kicks in, and a hiss while it's on
+  nitro(on) {
+    if (!this.ready || on === this.nitroWas) return;
+    this.nitroWas = on;
+    const ctx = this.ctx, t = ctx.currentTime;
+    if (!this.nx) {
+      const len = ctx.sampleRate, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const s = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = buf; s.loop = true; bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = 0.8; g.gain.value = 0;
+      s.connect(bp).connect(g).connect(this.master); s.start();
+      this.nx = { buf, bp, g };
+    }
+    const n = this.nx;
+    if (on) {
+      // whoosh: a burst sweeping down, then the hiss underneath
+      const s = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = n.buf; bp.type = 'bandpass'; bp.Q.value = 1.2;
+      bp.frequency.setValueAtTime(3200, t); bp.frequency.exponentialRampToValueAtTime(500, t + 0.5);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5, t + 0.04); g.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+      s.connect(bp).connect(g).connect(this.master); s.start(t); s.stop(t + 0.65);
+      n.g.gain.setTargetAtTime(0.09, t, 0.08);
+    } else n.g.gain.setTargetAtTime(0, t, 0.12);
+  }
+
   // your horn (held while the key is down)
   horn(on) { if (this.ready) { if (!this.hornNode) this.hornNode = new Horn(this.ctx, this.master, this.hornId); this.hornNode.set(on); } }
   // a horn for another player's car
@@ -176,6 +201,8 @@ export class CarAudio {
     };
     if (kind === 'letter') { note(988, t0, 0.35); note(1319, t0 + 0.09, 0.6); }
     else if (kind === 'word') [523, 659, 784, 1047, 1319].forEach((f, i) => note(f, t0 + i * 0.11, 0.9, 0.2, 'triangle'));
+    else if (kind === 'warn') note(880, t0, 0.18, 0.16, 'square');                  // off-line countdown tick
+    else if (kind === 'cancel') { note(440, t0, 0.3, 0.18, 'square'); note(294, t0 + 0.16, 0.5, 0.18, 'square'); }   // run cancelled
     else if (kind === 'pop') this.oneShot(this.thumpBuf, 0.25, 1.6 + Math.random() * 0.6);
   }
 

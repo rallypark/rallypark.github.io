@@ -31,11 +31,11 @@ export const MESA = { x: 840 * Math.sin(124 * Math.PI / 180), z: 840 * Math.cos(
 // Jump sizes (metres), tuned by driving every car over them in a simulation. Gaps: lip to landing
 // edge. Tables: length of the flat top.
 export const GAPS = {
-  'mf-1': 37, 'mf-2': 39.5, 'mf-3': 39.5, 'mf-4': 42, 'mf-5': 39, 'mf-6': 41, 'mf-7': 40, 'mf-8': 44, 'mf-9': 47.5,
-  'gr-1': 50, 'gr-2': 47.5, 'gr-up': 47, 'gr-3': 39, 'gr-4': 47.5, 'gr-5': 48.5, 'gr-6': 60.5, 'gr-7': 69, 'gr-8': 67.5,
-  'rl-1': 49.5, 'rl-2': 46, 'rl-up': 29, 'rl-top': 59, 'rl-drop': 67.5, 'rl-3': 46.5, 'rl-4': 35, 'rl-5': 46.5, 'rl-6': 72.5, 'rl-7': 76,
-  'ga-1': 51, 'ga-2': 42.5, 'ga-3': 44, 'ga-4': 44.5, 'ga-5': 44, 'ga-6': 44.5, 'ga-7': 66.5, 'ga-8': 73.5,
-  'si-mega': 71, 'si-1': 45.5, 'si-down': 53, 'si-2': 45,
+  'mf-1': 40, 'mf-2': 41.5, 'mf-3': 42.5, 'mf-4': 49.5, 'mf-5': 43.5, 'mf-6': 44, 'mf-7': 45.5, 'mf-8': 52, 'mf-9': 59.5,
+  'gr-1': 45, 'gr-2': 45, 'gr-up': 42, 'gr-3': 28, 'gr-4': 42.5, 'gr-5': 44.5, 'gr-6': 62.5, 'gr-7': 65.5, 'gr-8': 66.5,
+  'rl-1': 51.5, 'rl-2': 45.5, 'rl-up': 28, 'rl-top': 56, 'rl-drop': 64, 'rl-3': 46.5, 'rl-4': 36, 'rl-5': 46.5, 'rl-6': 71, 'rl-7': 75,
+  'ga-1': 54.5, 'ga-2': 43, 'ga-3': 44, 'ga-4': 44, 'ga-5': 44, 'ga-6': 44.5, 'ga-7': 71.5, 'ga-8': 71.5,
+  'si-mega': 62, 'si-1': 44.5, 'si-down': 51.5, 'si-2': 44.5,
 };
 const G = (k) => (globalThis.__GAPS && globalThis.__GAPS[k]) ?? GAPS[k];
 // gaps land straight onto the down-slope (no flat deck to slap into)
@@ -108,7 +108,7 @@ function lineDefs() {
       leg(155, [S(30), J(sq().table(tbl('gr-4', { h: 2.6 })))]),
       leg(155, [S(25), J(sq().table(tbl('gr-5', { h: 3 })))]),
     ], end: leg(180, [S(40), J(sq().gap(gap('gr-6', { h: 3.4, pit: 4 })))]),
-    back: [S(60), J(sq().table(tbl('gr-7', { h: 3.6 })).run(60).table(tbl('gr-8', { h: 4 }))), S(40), T(-30, 100)] });
+    back: [S(60), J(sq().table(tbl('gr-7', { h: 3.6, k: 26 })).run(60).table(tbl('gr-8', { h: 4 }))), S(40), T(-30, 100)] });
     defs.push({ name: 'Gap Run', level: 'medium', desc: 'Tables, a step-up and whoops, then your first real gaps.', W: 8.5, bermH: 10, ...t });
   }
 
@@ -116,7 +116,7 @@ function lineDefs() {
   {
     const a0 = 318, [x, z] = at(a0 - 14, 170);
     const ridge = sq().gap(gap('rl-up', { h: 2.6, up: 2.4, after: 5, pit: 2 })).run(25).gap(gap('rl-top', { h: 2.6, pit: 6 })).run(20)
-      .gap(gap('rl-drop', { h: 1.4, up: -2.6, after: 0, pit: 2, land: 44 }));
+      .gap(gap('rl-drop', { h: 1.4, up: -2.6, after: 0, pit: 2, land: 60 }));
     const t = trail({ x, z, axis: a0, swing: 68, R: 34, side: -1, home: at(a0 + 16, 170), legs: [
       leg(170, [S(25), J(sq().table(tbl('rl-1', { h: 2.8 })))]),
       leg(190, [S(30), J(sq().table(tbl('rl-2', { h: 2.8 })))]),
