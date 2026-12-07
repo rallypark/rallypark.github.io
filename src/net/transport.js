@@ -23,6 +23,10 @@
 // Race announcements (every map): raceAd({ id, n, line, ln, at }) / raceAdClear() ->
 // v2/raceads/{you} = { id, n, m: map, l: lobby, line, ln: line name, at, t }. Everyone gets onRaceAds(all).
 //
+// Reports: every game watches everyone else's car (multiplayer.js) and reports impossible movement:
+// report(pid, name, why) -> v2/reports/{them}/{you} = { n, r: 'speed' | 'flying', t }. Admins get
+// onReports(all) and can clearReports(pid).
+//
 // Blocking (admins only: v2/admins/{uid} = true, added by hand in the Firebase console):
 // transport.block(pid, name) / unblock(pid) -> v2/blocked/{pid}. Everyone gets onBlocked({ pid: entry }),
 // and the rules refuse anything a blocked player tries to write. transport.isAdmin says if you're one.
@@ -44,9 +48,11 @@ function firebaseTransport() {
   let db, F, pid = null, base = null, unsubs = [], meRef, stateRef, raceRef, riderRef, presRef, chatRef, adRef, offset = 0, race = null, curMap = null, curName = '', curLobby = 0;
   const t = {
     kind: 'online', pid,
-    onPlayer() {}, onState() {}, onLeave() {}, onRace() {}, onSay() {}, onPresence() {}, onChat() {}, onBlocked() {}, onSendFail() {}, onRaceAds() {},
+    onPlayer() {}, onState() {}, onLeave() {}, onRace() {}, onSay() {}, onPresence() {}, onChat() {}, onBlocked() {}, onSendFail() {}, onRaceAds() {}, onReports() {},
     isAdmin: false,
     now: () => Date.now() + offset,
+    report(who, name, why) { if (pid) F.set(F.ref(db, `v2/reports/${who}/${pid}`), { n: String(name).replace(/[<>&]/g, '').slice(0, 16) || 'Player', r: why, t: F.serverTimestamp() }).catch((e) => console.warn('report:', e)); },
+    clearReports(who) { if (t.isAdmin) F.remove(F.ref(db, `v2/reports/${who}`)).catch(() => {}); },
     raceAd(a) {
       if (!pid || !curMap) return;
       adRef = F.ref(db, `v2/raceads/${pid}`);
@@ -105,6 +111,7 @@ function firebaseTransport() {
         F.onValue(F.ref(db, 'v2/presence'), (s) => t.onPresence(s.val() || {})),
         F.onValue(F.ref(db, 'v2/blocked'), (s) => t.onBlocked(s.val() || {})),
         F.onValue(F.ref(db, 'v2/raceads'), (s) => t.onRaceAds(s.val() || {})),
+        ...(t.isAdmin ? [F.onValue(F.ref(db, 'v2/reports'), (s) => t.onReports(s.val() || {}))] : []),
         // chat: only fresh messages (not whatever was said before we joined)
         ...['onChildAdded', 'onChildChanged'].map((ev) => F[ev](F.ref(db, 'v2/chat'), (s) => {
           const v = s.val();
@@ -141,13 +148,15 @@ function firebaseTransport() {
 }
 
 function blockedList() { try { return JSON.parse(localStorage.getItem('rp-local-blocked') || '{}'); } catch { return {}; } }
-let blkCh = null, adCh = null;
+let blkCh = null, adCh = null, repCh = null;
+function localReports() { try { return JSON.parse(localStorage.getItem('rp-local-reports') || '{}'); } catch { return {}; } }
+function saveReports(a) { localStorage.setItem('rp-local-reports', JSON.stringify(a)); (repCh ||= new BroadcastChannel('rp-reports')).postMessage(1); }
 function localAds() { try { return JSON.parse(localStorage.getItem('rp-local-raceads') || '{}'); } catch { return {}; } }
 function saveAds(a) { localStorage.setItem('rp-local-raceads', JSON.stringify(a)); (adCh ||= new BroadcastChannel('rp-raceads')).postMessage(1); }
 function saveBlocked(b) { localStorage.setItem('rp-local-blocked', JSON.stringify(b)); (blkCh ||= new BroadcastChannel('rp-blocked')).postMessage(1); }
 
 function localTransport() {
-  let ch = null, pch = null, cch = null, bch = null, ach = null, me = null, race = null, mine = null, pres = {}, sent = null;
+  let ch = null, pch = null, cch = null, bch = null, ach = null, rch = null, me = null, race = null, mine = null, pres = {}, sent = null;
   const pid = newId();
   const copy = () => race && JSON.parse(JSON.stringify(race));
   // race changes are applied here and posted to the other tabs, which apply them the same way
@@ -162,8 +171,11 @@ function localTransport() {
   const post = (m) => { ch?.postMessage(m); apply(m); };
   const t = {
     kind: 'local', pid,
-    onPlayer() {}, onState() {}, onLeave() {}, onRace() {}, onSay() {}, onPresence() {}, onChat() {}, onBlocked() {}, onSendFail() {}, onRaceAds() {},
+    onPlayer() {}, onState() {}, onLeave() {}, onRace() {}, onSay() {}, onPresence() {}, onChat() {}, onBlocked() {}, onSendFail() {}, onRaceAds() {}, onReports() {},
     isAdmin: new URLSearchParams(location.search).has('admin'),   // (testing only: ?net=local&admin)
+    moveCtx: undefined,                                            // (set by the game: start points and other players, for the movement check)
+    report(who, name, why) { const all = localReports(); (all[who] ||= {})[pid] = { n: name, r: why, t: Date.now() }; saveReports(all); if (t.isAdmin) t.onReports(all); },
+    clearReports(who) { if (!t.isAdmin) return; const all = localReports(); delete all[who]; saveReports(all); t.onReports(all); },
     // race announcements: in this browser's storage, shared by its tabs
     raceAd(a) { if (!mine) return; const all = localAds(); all[pid] = { ...a, m: mine.m, l: 1, t: Date.now() }; saveAds(all); t.onRaceAds(all); },
     raceAdClear() { const all = localAds(); if (all[pid]) { delete all[pid]; saveAds(all); t.onRaceAds(all); } },
@@ -183,6 +195,7 @@ function localTransport() {
       me = info; sent = null;
       bch = new BroadcastChannel('rp-blocked');
       bch.onmessage = () => t.onBlocked(blockedList());
+      if (t.isAdmin) { rch = new BroadcastChannel('rp-reports'); rch.onmessage = () => t.onReports(localReports()); setTimeout(() => t.onReports(localReports()), 0); }
       ach = new BroadcastChannel('rp-raceads');
       ach.onmessage = () => t.onRaceAds(localAds());
       setTimeout(() => t.onRaceAds(localAds()), 0);
@@ -217,7 +230,7 @@ function localTransport() {
     },
     // the same check the database rules make (moveCheck.js): a rejected position isn't sent
     send(s) {
-      if (!moveOK(sent, s, Date.now())) { console.debug('position refused', sent, s); setTimeout(() => t.onSendFail(), 0); return; }
+      if (!moveOK(sent, s, Date.now(), t.moveCtx)) { console.debug('position refused', sent, s); setTimeout(() => t.onSendFail(), 0); return; }
       sent = s;
       ch?.postMessage({ type: 'state', pid, s });
     },
@@ -229,7 +242,7 @@ function localTransport() {
       ch?.postMessage({ type: 'bye', pid }); ch?.close(); ch = null; race = null;
       pch?.postMessage({ pid, e: null }); pch?.close(); pch = null; mine = null; pres = {}; t.onPresence({});
       t.raceAdClear();
-      cch?.close(); cch = null; bch?.close(); bch = null; ach?.close(); ach = null; sent = null;
+      cch?.close(); cch = null; bch?.close(); bch = null; ach?.close(); ach = null; rch?.close(); rch = null; sent = null;
     },
   };
   return t;

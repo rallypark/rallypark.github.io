@@ -25,7 +25,7 @@
           "state": {
             "$pid": {
               ".write": "auth != null && auth.uid === $pid && $lobby.matches(/^(green|canyon|snow|freeway)-[0-9]{1,2}$/) && !root.child('v2/blocked').child(auth.uid).exists() && newData.exists() && root.child('v2/lobbies').child($lobby).child('players').child(auth.uid).exists()",
-              ".validate": "newData.hasChildren(['x', 'y', 'z', 's', 'c', 'k', 'kt']) && newData.child('c').val() <= now + 1000 && newData.child('c').val() >= now - 2000 && (!data.hasChildren(['k', 'kt', 'c']) || (newData.child('k').val() === data.child('k').val() + 1 && newData.child('kt').val() === newData.child('c').val() && newData.child('c').val() - data.child('kt').val() >= 3000) || (newData.child('k').val() === data.child('k').val() && newData.child('kt').val() === data.child('kt').val() && newData.child('c').val() > data.child('c').val() && (((newData.child('c').val() - data.child('c').val()) <= 1500 && (newData.child('x').val() - data.child('x').val()) * (newData.child('x').val() - data.child('x').val()) + (newData.child('y').val() - data.child('y').val()) * (newData.child('y').val() - data.child('y').val()) + (newData.child('z').val() - data.child('z').val()) * (newData.child('z').val() - data.child('z').val()) <= (0.065 * (newData.child('c').val() - data.child('c').val()) + 3) * (0.065 * (newData.child('c').val() - data.child('c').val()) + 3)) || ((newData.child('c').val() - data.child('c').val()) > 1500 && (newData.child('x').val() - data.child('x').val()) * (newData.child('x').val() - data.child('x').val()) + (newData.child('y').val() - data.child('y').val()) * (newData.child('y').val() - data.child('y').val()) + (newData.child('z').val() - data.child('z').val()) * (newData.child('z').val() - data.child('z').val()) <= 10100.25))))",
+              ".validate": "newData.hasChildren(['x', 'y', 'z', 's', 'c', 'k', 'kt']) && newData.child('c').val() <= now + 1000 && newData.child('c').val() >= now - 2000 && ((!data.hasChildren(['k', 'kt', 'c']) && ((($lobby.beginsWith('green-') && ((newData.child('x').val() >= -45 && newData.child('x').val() <= 45 && newData.child('z').val() >= -35 && newData.child('z').val() <= 55) || (newData.child('x').val() >= 110.6 && newData.child('x').val() <= 200.6 && newData.child('z').val() >= 86.8 && newData.child('z').val() <= 176.8) || (newData.child('x').val() >= -27.8 && newData.child('x').val() <= 62.2 && newData.child('z').val() >= -218 && newData.child('z').val() <= -128) || (newData.child('x').val() >= -188.6 && newData.child('x').val() <= -98.6 && newData.child('z').val() >= 53 && newData.child('z').val() <= 143) || (newData.child('x').val() >= -230.7 && newData.child('x').val() <= -140.7 && newData.child('z').val() >= -151.2 && newData.child('z').val() <= -61.2) || (newData.child('x').val() >= 686.1 && newData.child('x').val() <= 776.1 && newData.child('z').val() >= -644.2 && newData.child('z').val() <= -554.2))) || ($lobby.beginsWith('canyon-') && ((newData.child('x').val() >= -279.1 && newData.child('x').val() <= -189.1 && newData.child('z').val() >= -117 && newData.child('z').val() <= -27) || (newData.child('x').val() >= -904.5 && newData.child('x').val() <= -814.5 && newData.child('z').val() >= -866.1 && newData.child('z').val() <= -776.1) || (newData.child('x').val() >= -971.3 && newData.child('x').val() <= -881.3 && newData.child('z').val() >= -522.3 && newData.child('z').val() <= -432.3) || (newData.child('x').val() >= -852 && newData.child('x').val() <= -762 && newData.child('z').val() >= 130.1 && newData.child('z').val() <= 220.1) || (newData.child('x').val() >= -618.5 && newData.child('x').val() <= -528.5 && newData.child('z').val() >= 497.9 && newData.child('z').val() <= 587.9) || (newData.child('x').val() >= -150.4 && newData.child('x').val() <= -60.4 && newData.child('z').val() >= -1141 && newData.child('z').val() <= -1051))) || ($lobby.beginsWith('snow-') && ((newData.child('x').val() >= -525 && newData.child('x').val() <= -435 && newData.child('z').val() >= 517 && newData.child('z').val() <= 607) || (newData.child('x').val() >= -441 && newData.child('x').val() <= -351 && newData.child('z').val() >= 575 && newData.child('z').val() <= 665) || (newData.child('x').val() >= 401 && newData.child('x').val() <= 491 && newData.child('z').val() >= -25 && newData.child('z').val() <= 65) || (newData.child('x').val() >= -601 && newData.child('x').val() <= -511 && newData.child('z').val() >= -585 && newData.child('z').val() <= -495) || (newData.child('x').val() >= -845 && newData.child('x').val() <= -755 && newData.child('z').val() >= -641 && newData.child('z').val() <= -551) || (newData.child('x').val() >= 595 && newData.child('x').val() <= 685 && newData.child('z').val() >= -981 && newData.child('z').val() <= -891))) || ($lobby.beginsWith('freeway-') && ((newData.child('x').val() >= -735 && newData.child('x').val() <= -645 && newData.child('z').val() >= 11 && newData.child('z').val() <= 101) || (newData.child('x').val() >= -395 && newData.child('x').val() <= -305 && newData.child('z').val() >= 59 && newData.child('z').val() <= 149) || (newData.child('x').val() >= -565 && newData.child('x').val() <= -475 && newData.child('z').val() >= 37 && newData.child('z').val() <= 127) || (newData.child('x').val() >= -735 && newData.child('x').val() <= -645 && newData.child('z').val() >= 15 && newData.child('z').val() <= 105) || (newData.child('x').val() >= -735 && newData.child('x').val() <= -645 && newData.child('z').val() >= -47 && newData.child('z').val() <= 43) || (newData.child('x').val() >= -905 && newData.child('x').val() <= -815 && newData.child('z').val() >= -69 && newData.child('z').val() <= 21)))) || (newData.child('to').isString() && data.parent().child(newData.child('to').val()).child('x').isNumber() && (newData.child('x').val() - data.parent().child(newData.child('to').val()).child('x').val()) * (newData.child('x').val() - data.parent().child(newData.child('to').val()).child('x').val()) + (newData.child('z').val() - data.parent().child(newData.child('to').val()).child('z').val()) * (newData.child('z').val() - data.parent().child(newData.child('to').val()).child('z').val()) <= 3600))) || (newData.child('k').val() === data.child('k').val() + 1 && newData.child('kt').val() === newData.child('c').val() && newData.child('c').val() - data.child('kt').val() >= 3000 && ((newData.child('x').val() - data.child('x').val()) * (newData.child('x').val() - data.child('x').val()) + (newData.child('z').val() - data.child('z').val()) * (newData.child('z').val() - data.child('z').val()) <= 625 || ((($lobby.beginsWith('green-') && ((newData.child('x').val() >= -45 && newData.child('x').val() <= 45 && newData.child('z').val() >= -35 && newData.child('z').val() <= 55) || (newData.child('x').val() >= 110.6 && newData.child('x').val() <= 200.6 && newData.child('z').val() >= 86.8 && newData.child('z').val() <= 176.8) || (newData.child('x').val() >= -27.8 && newData.child('x').val() <= 62.2 && newData.child('z').val() >= -218 && newData.child('z').val() <= -128) || (newData.child('x').val() >= -188.6 && newData.child('x').val() <= -98.6 && newData.child('z').val() >= 53 && newData.child('z').val() <= 143) || (newData.child('x').val() >= -230.7 && newData.child('x').val() <= -140.7 && newData.child('z').val() >= -151.2 && newData.child('z').val() <= -61.2) || (newData.child('x').val() >= 686.1 && newData.child('x').val() <= 776.1 && newData.child('z').val() >= -644.2 && newData.child('z').val() <= -554.2))) || ($lobby.beginsWith('canyon-') && ((newData.child('x').val() >= -279.1 && newData.child('x').val() <= -189.1 && newData.child('z').val() >= -117 && newData.child('z').val() <= -27) || (newData.child('x').val() >= -904.5 && newData.child('x').val() <= -814.5 && newData.child('z').val() >= -866.1 && newData.child('z').val() <= -776.1) || (newData.child('x').val() >= -971.3 && newData.child('x').val() <= -881.3 && newData.child('z').val() >= -522.3 && newData.child('z').val() <= -432.3) || (newData.child('x').val() >= -852 && newData.child('x').val() <= -762 && newData.child('z').val() >= 130.1 && newData.child('z').val() <= 220.1) || (newData.child('x').val() >= -618.5 && newData.child('x').val() <= -528.5 && newData.child('z').val() >= 497.9 && newData.child('z').val() <= 587.9) || (newData.child('x').val() >= -150.4 && newData.child('x').val() <= -60.4 && newData.child('z').val() >= -1141 && newData.child('z').val() <= -1051))) || ($lobby.beginsWith('snow-') && ((newData.child('x').val() >= -525 && newData.child('x').val() <= -435 && newData.child('z').val() >= 517 && newData.child('z').val() <= 607) || (newData.child('x').val() >= -441 && newData.child('x').val() <= -351 && newData.child('z').val() >= 575 && newData.child('z').val() <= 665) || (newData.child('x').val() >= 401 && newData.child('x').val() <= 491 && newData.child('z').val() >= -25 && newData.child('z').val() <= 65) || (newData.child('x').val() >= -601 && newData.child('x').val() <= -511 && newData.child('z').val() >= -585 && newData.child('z').val() <= -495) || (newData.child('x').val() >= -845 && newData.child('x').val() <= -755 && newData.child('z').val() >= -641 && newData.child('z').val() <= -551) || (newData.child('x').val() >= 595 && newData.child('x').val() <= 685 && newData.child('z').val() >= -981 && newData.child('z').val() <= -891))) || ($lobby.beginsWith('freeway-') && ((newData.child('x').val() >= -735 && newData.child('x').val() <= -645 && newData.child('z').val() >= 11 && newData.child('z').val() <= 101) || (newData.child('x').val() >= -395 && newData.child('x').val() <= -305 && newData.child('z').val() >= 59 && newData.child('z').val() <= 149) || (newData.child('x').val() >= -565 && newData.child('x').val() <= -475 && newData.child('z').val() >= 37 && newData.child('z').val() <= 127) || (newData.child('x').val() >= -735 && newData.child('x').val() <= -645 && newData.child('z').val() >= 15 && newData.child('z').val() <= 105) || (newData.child('x').val() >= -735 && newData.child('x').val() <= -645 && newData.child('z').val() >= -47 && newData.child('z').val() <= 43) || (newData.child('x').val() >= -905 && newData.child('x').val() <= -815 && newData.child('z').val() >= -69 && newData.child('z').val() <= 21)))) || (newData.child('to').isString() && data.parent().child(newData.child('to').val()).child('x').isNumber() && (newData.child('x').val() - data.parent().child(newData.child('to').val()).child('x').val()) * (newData.child('x').val() - data.parent().child(newData.child('to').val()).child('x').val()) + (newData.child('z').val() - data.parent().child(newData.child('to').val()).child('z').val()) * (newData.child('z').val() - data.parent().child(newData.child('to').val()).child('z').val()) <= 3600)))) || (newData.child('k').val() === data.child('k').val() && newData.child('kt').val() === data.child('kt').val() && (newData.child('c').val() - data.child('c').val()) >= 80 && (((newData.child('c').val() - data.child('c').val()) <= 1500 && (newData.child('x').val() - data.child('x').val()) * (newData.child('x').val() - data.child('x').val()) + (newData.child('z').val() - data.child('z').val()) * (newData.child('z').val() - data.child('z').val()) <= (0.06 * (newData.child('c').val() - data.child('c').val()) + 1) * (0.06 * (newData.child('c').val() - data.child('c').val()) + 1) && (newData.child('y').val() - data.child('y').val()) <= 0.026 * (newData.child('c').val() - data.child('c').val()) + 0.3 && -(newData.child('y').val() - data.child('y').val()) <= 0.045 * (newData.child('c').val() - data.child('c').val()) + 0.3) || ((newData.child('c').val() - data.child('c').val()) > 1500 && (newData.child('x').val() - data.child('x').val()) * (newData.child('x').val() - data.child('x').val()) + (newData.child('z').val() - data.child('z').val()) * (newData.child('z').val() - data.child('z').val()) <= (0.06 * 1500 + 1) * (0.06 * 1500 + 1) && (newData.child('y').val() - data.child('y').val()) <= 0.026 * 1500 + 0.3 && -(newData.child('y').val() - data.child('y').val()) <= 0.045 * 1500 + 0.3))))",
               "x": {
                 ".validate": "newData.isNumber() && newData.val() >= -3000 && newData.val() <= 3000"
               },
@@ -46,6 +46,9 @@
               },
               "kt": {
                 ".validate": "newData.isNumber()"
+              },
+              "to": {
+                ".validate": "newData.isString() && newData.val().length <= 64"
               },
               "$other": {
                 ".validate": false
@@ -192,6 +195,28 @@
           },
           "$other": {
             ".validate": false
+          }
+        }
+      },
+      "reports": {
+        ".read": "auth != null && root.child('v2/admins').child(auth.uid).val() === true",
+        "$suspect": {
+          ".write": "auth != null && root.child('v2/admins').child(auth.uid).val() === true && !newData.exists()",
+          "$reporter": {
+            ".write": "auth != null && auth.uid === $reporter && $suspect !== auth.uid && !root.child('v2/blocked').child(auth.uid).exists()",
+            ".validate": "newData.hasChildren(['n', 'r', 't'])",
+            "n": {
+              ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
+            },
+            "r": {
+              ".validate": "newData.isString() && newData.val().matches(/^(speed|flying)$/)"
+            },
+            "t": {
+              ".validate": "newData.val() === now"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         }
       },
@@ -381,7 +406,7 @@
             }
           }
         },
-        "snow3": {
+        "snow4": {
           "valley-flow": {
             "$uid": {
               ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
@@ -390,7 +415,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 42000 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 43000 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -408,7 +433,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 46500 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 47000 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -426,7 +451,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 27000 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 31000 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -444,7 +469,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 28500 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 29000 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
@@ -462,7 +487,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
               },
               "t": {
-                ".validate": "newData.isNumber() && newData.val() >= 36000 && newData.val() < 900000"
+                ".validate": "newData.isNumber() && newData.val() >= 36500 && newData.val() < 900000"
               },
               "c": {
                 ".validate": "newData.isString() && newData.val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"

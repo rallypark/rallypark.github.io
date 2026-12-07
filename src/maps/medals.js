@@ -19,11 +19,11 @@ export const MEDALS = {
     'Canyon Floor': { medals: [66000, 73000, 86000], min: 42500, cars: ["rally", "retro", "drift", "muscle", "quad", "bike", "buggy", "trophy", "monster"] },
   },
   snow: {
-    'Valley Flow': { medals: [65500, 72500, 85500], min: 42000, cars: ["rally", "retro", "drift", "muscle", "quad", "bike", "buggy", "trophy", "monster"] },
-    'Forest Run': { medals: [72000, 79500, 94000], min: 46500, cars: ["rally", "retro", "drift", "muscle", "quad", "bike", "buggy", "trophy", "monster"] },
-    'Glacier Gap': { medals: [42000, 46500, 55000], min: 27000, cars: ["rally", "retro", "drift", "muscle", "quad", "bike", "buggy", "trophy", "monster"] },
-    'Avalanche': { medals: [44500, 49000, 58000], min: 28500, cars: ["rally", "retro", "drift", "muscle", "quad", "bike", "buggy", "trophy", "monster"] },
-    'Big Mountain': { medals: [56000, 62000, 73000], min: 36000, cars: ["rally", "retro", "drift", "muscle", "quad", "bike", "buggy", "trophy", "monster"] },
+    'Valley Flow': { medals: [67000, 74000, 87500], min: 43000, cars: ["rally", "retro", "drift", "muscle", "quad", "bike", "buggy", "trophy", "monster"] },
+    'Forest Run': { medals: [73000, 80500, 95000], min: 47000, cars: ["rally", "retro", "drift", "muscle", "quad", "bike", "buggy", "trophy", "monster"] },
+    'Glacier Gap': { medals: [49000, 54000, 64000], min: 31000, cars: ["rally", "retro", "drift", "muscle", "quad", "bike", "buggy", "trophy", "monster"] },
+    'Avalanche': { medals: [45500, 50500, 59500], min: 29000, cars: ["rally", "retro", "drift", "muscle", "quad", "bike", "buggy", "trophy", "monster"] },
+    'Big Mountain': { medals: [57000, 63000, 74500], min: 36500, cars: ["rally", "retro", "drift", "muscle", "quad", "bike", "buggy", "trophy", "monster"] },
   },
   freeway: {
     'Express Lane': { medals: [80000, 88000, 104000], min: 51500, cars: ["rally", "retro", "drift", "muscle", "quad", "bike", "buggy", "trophy", "monster"] },

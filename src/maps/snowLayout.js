@@ -90,7 +90,7 @@ function lineDefs() {
       leg(150, [S(30), J(sq().table(tbl('vf-4', { h: 2.6 })))]),
     ], -1), S(70), T(90, 70), S(80), T(90, 70), S(40), J(sq().rollers(5, 9, 0.35)), S(40),
       J(sq().table(tbl('vf-5', { h: 2.8 })).run(30).rollers(4, 18, 0.45)), S(40),
-      J(sq().table(tbl('vf-6', { h: 3 }))), S(15)]);
+      J(sq().table(tbl('vf-6', { h: 3 }))), S(70)]);          // (a long run-out: the finish sits well after the last landing)
     defs.push({ name: 'Valley Flow', level: 'easy', desc: 'Rollers, whoops and tables round big berms across the valley. Everything clears.', W: 8, bermH: 9, ...t });
   }
 
@@ -104,7 +104,7 @@ function lineDefs() {
       [S(30), J(sq().gap(crev('fr-crev', { h: 3.6 }))), S(50)],
     ], -1), S(30), J(sq().table(tbl('fr-4', { h: 3 }))), S(60), T(90, 45), S(0), T(90, 45),
       S(40), J(sq().table(tbl('fr-5', { h: 3.2 })).run(40).rollers(5, 10, 0.4)), S(60), J(sq().table(tbl('fr-6', { h: 3.4 }))), S(60),
-      J(sq().gap(gap('fr-7', { h: 3.6, pit: 4 }))), S(40)]);
+      J(sq().gap(gap('fr-7', { h: 3.6, pit: 4 }))), S(70)]);
     defs.push({ name: 'Forest Run', level: 'medium', desc: 'Across the lower shelf through the pines and back: big berms, tables, gaps and a crevasse.', W: 8.5, bermH: 10, smooth: 6, ...t });
   }
 
@@ -115,7 +115,7 @@ function lineDefs() {
       [S(30), J(sq().gap(crev('gg-crev1', { h: 4.6 }))), S(50)],
       [S(30), J(sq().table(tbl('gg-2', { h: 3.6 }))), S(50)],
       [S(30), J(sq().gap(gap('gg-4', { h: 4.6, pit: 5 }))), S(50)],
-    ], 1), S(30), J(sq().gap(crev('gg-crev2', { h: 4.8 }))), S(10)]);
+    ], 1), S(30), J(sq().gap(crev('gg-crev2', { h: 4.8 }))), S(70)]);
     defs.push({ name: 'Glacier Gap', level: 'hard', desc: 'Across the glacier round huge berms: tables, a big gap and two crevasses to clear.', W: 9, bermH: 11, smooth: 6, ...t });
   }
 
@@ -128,7 +128,7 @@ function lineDefs() {
     const t = turtle(x, -600, 0, [S(START_STRAIGHT), ...zig(45, 36, [
       leg(120, [S(30), J(sq().table(tbl('av-t1', { h: 3.2 })))]),
       leg(120, [S(30)]),
-    ], -1), { toZ: -90 + 10 }, J(mid), { toZ: 470 + 30 }, J(low), S(40)]);
+    ], -1), { toZ: -90 + 10 }, J(mid), { toZ: 470 + 30 }, J(low), S(70)]);
     defs.push({ name: 'Avalanche', level: 'hard', desc: 'Down the west side: switchbacks round huge berms, off two shelves and big gaps at speed.', W: 9, bermH: 11, smooth: 3, ...t });
   }
 
@@ -141,7 +141,7 @@ function lineDefs() {
         leg(130, [S(30), J(sq().table(tbl('bm-t1', { h: 4 })))]),
         leg(130, [S(30)]),
       ], -1), { toZ: -90 + 10 }, J(sq().table(tbl('bm-1', { h: 4.6 })).run(20)),
-      { toZ: 470 + 30 }, J(sq().gap(gap('bm-3', { h: 5, pit: 6 })).run(10)), S(40)]);
+      { toZ: 470 + 30 }, J(sq().gap(gap('bm-3', { h: 5, pit: 6 })).run(10)), S(70)]);
     defs.push({ name: 'Big Mountain', level: 'pro', desc: 'Off the summit, over the mega crevasse and down every shelf round huge berms. Fastest cars only.', W: 10, bermH: 12, smooth: 3, ...t });
   }
   return defs;

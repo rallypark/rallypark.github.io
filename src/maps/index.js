@@ -12,6 +12,6 @@ export const GREEN_ENV = {
 export const MAP_DEFS = {
   green: { build: buildGreenField, env: GREEN_ENV, board: 'green5' },   // board: leaderboard key (bumped when the lines or cars change: 5 = every car the same stats, Dec 2026)
   canyon: { build: buildCanyon, env: CANYON_ENV, board: 'canyon3' },   // (canyon3 = same stats for every car)
-  snow: { build: buildSnowMountain, env: SNOW_ENV, board: 'snow3' },   // (snow3 = same stats for every car)
+  snow: { build: buildSnowMountain, env: SNOW_ENV, board: 'snow4' },   // (snow4 = longer finish straights)
   freeway: { build: buildFreeway, env: FREEWAY_ENV, board: 'freeway3' },   // (freeway3 = same stats for every car)
 };

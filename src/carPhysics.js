@@ -34,6 +34,9 @@ export const ACCEL = 0.5;
 // force: engine force × this · top: top speed × this · burn: seconds a full tank lasts ·
 // refill: seconds to fill it from empty · wait: seconds after letting go before it refills ·
 // min: how full it has to be to start boosting again
+// no car ever goes faster than this across the ground (m/s): 200 km/h. Nitro on a long downhill
+// would otherwise reach ~220. The database refuses positions much past it (see net/moveCheck.js).
+export const MAX_SPEED = 200 / 3.6;
 export const NITRO = { force: 1.9, top: 1.35, burn: 3.5, refill: 12, wait: 0.8, min: 0.15 };
 
 export class CarPhysics {
@@ -381,6 +384,8 @@ export class CarPhysics {
     }
 
     { const cv = b.linvel(); this.prevVh = contacts >= 2 && Math.hypot(cv.x, cv.z) > 3 ? Math.atan2(cv.x, cv.z) : null; }
+    // speed limit across the ground (falling isn't limited)
+    { const cv = b.linvel(), h = Math.hypot(cv.x, cv.z); if (h > MAX_SPEED) { const k = MAX_SPEED / h; b.setLinvel({ x: cv.x * k, y: cv.y, z: cv.z * k }, true); } }
 
     // track how long we've been stuck upside down
     if (up.y < 0.3 && aspeed < 3) this.upsideDownTime += dt; else this.upsideDownTime = 0;

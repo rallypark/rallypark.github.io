@@ -277,10 +277,11 @@ export function lineInfo(line, heightAt) {
   };
 }
 
-// where an open line's finish gate goes: near the end, but never on a jump or its landing
+// where an open line's finish gate goes: near the end, but never on a jump, or right where you land
+// off one (cars overshoot landings: give it 30 m)
 export function finishAt(line) {
-  const clear = (s) => line.feats.every((f) => s < f.s0 - 10 || s > f.end + 8);
-  for (let s = line.L - 6; s > line.L - 60; s -= 2) if (clear(s)) return s;   // as near the end as possible
+  const clear = (s) => line.feats.every((f) => s < f.s0 - 10 || s > f.end + 30);
+  for (let s = line.L - 6; s > line.L - 80; s -= 2) if (clear(s)) return s;   // as near the end as possible
   let s = line.L - 12;
   for (const f of line.feats) if (s > f.s0 - 10 && s < f.end + 8) s = f.s0 - 12;
   return s;

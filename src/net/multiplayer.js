@@ -5,6 +5,7 @@
 // They're see-through: no collisions between players, so nobody gets launched in a race.
 
 import { MOVE } from './moveCheck.js';
+export const WATCH = { WINDOW: 1000, SPEED: 62, AIR_H: 5, AIR_T: 8000 };
 import * as THREE from 'three';
 import { MAX_PLAYERS } from './config.js';
 import { pickTransport } from './transport.js';
@@ -23,6 +24,8 @@ export class Multiplayer {
     this.blocked = new Map();        // players an admin has blocked: pid -> name (hidden, and the rules refuse their writes)
     this.pending = new Map();        // positions of players not (yet) in the lobby list
     this.raceAds = new Map();        // races being hosted anywhere (every map): host pid -> { id, name, map, lobby, line, lineName, at }
+    this.hidden = new Map();         // players this game caught moving in ways no car can (pid -> { name, why }): not shown
+    this.reports = new Map();        // (admins) players other games reported: pid -> { name, why: Set, n }
     this.lobby = null;
     this.sendT = 0;
     this.tagsEl = document.getElementById('tags');
@@ -37,6 +40,7 @@ export class Multiplayer {
     this.t.onChat = (pid, v) => this.chatIn(pid, v);
     this.t.onBlocked = (list) => this.blockList(list);
     this.t.onRaceAds = (all) => this.adsIn(all);
+    this.t.onReports = (all) => this.reportsIn(all);
     this.t.onSendFail = () => { this.mv.needTp = true; };     // (the database said no: next one goes as a teleport)
     this.onChat = () => {};
     this.t.onSay = (pid, m) => { const p = this.remotes.get(pid); if (p && !this.blocked.has(pid)) this.toast(`🎉 ${p.info.name} ${m}`); };
@@ -98,11 +102,57 @@ export class Multiplayer {
     this.onChange();
   }
 
+  // you've just teleported to this player (the database checks you landed near them)
+  teleportedTo(pid) { if (this.mv) this.mv.to = pid; }
+
+  // ---------------------------------------------------------------- watching other players
+  // Every game checks everyone else's car against what a car can actually do, using the times
+  // their own game stamped on each position. Nothing a cheater does on their computer stops this:
+  // it runs on everyone else's. Caught: hidden here, and reported to the admins.
+  //   speed:  more than WATCH.SPEED m/s across the ground over a whole second (cars top out at 200 km/h)
+  //   flying: more than WATCH.AIR_H m above whatever's below it for WATCH.AIR_T ms (the longest jump is ~5.5 s)
+  watch(p, s) {
+    const w = p.watch ||= { hist: [], airSince: null, k: s.k };
+    if (s.k !== w.k) { w.k = s.k; w.hist = []; w.airSince = null; }        // (teleported: start again)
+    w.hist.push({ c: s.c, x: s.x, z: s.z });
+    while (w.hist.length > 2 && s.c - w.hist[1].c >= WATCH.WINDOW) w.hist.shift();
+    const o = w.hist[0], dt = (s.c - o.c) / 1000;
+    if (dt >= WATCH.WINDOW / 1000 && Math.hypot(s.x - o.x, s.z - o.z) / dt > WATCH.SPEED) return this.caught(p, 'speed');
+    const ground = this.groundBelow(s.x, s.y, s.z);
+    if (s.y - ground > WATCH.AIR_H) { w.airSince ??= s.c; if (s.c - w.airSince > WATCH.AIR_T) return this.caught(p, 'flying'); }
+    else w.airSince = null;
+    return false;
+  }
+  groundBelow(x, y, z) {
+    const R = this.RAPIER, hit = this.world.castRay(new R.Ray({ x, y: y + 0.5, z }, { x: 0, y: -1, z: 0 }), 600, true);
+    return hit ? y + 0.5 - hit.timeOfImpact : y;                       // (nothing found below: don't count it as flying)
+  }
+  caught(p, why) {
+    const name = p.info.name;
+    this.hidden.set(p.pid, { name, why });
+    this.remove(p.pid, false);
+    this.toast(`Hid ${name}: ${why === 'speed' ? 'going faster than any car can' : 'flying'}`, 5);
+    this.t.report?.(p.pid, name, why);
+    return true;
+  }
+  reportsIn(all) {
+    this.reports.clear();
+    for (const [pid, byWho] of Object.entries(all || {})) {
+      if (this.blocked.has(pid) || !byWho || typeof byWho !== 'object') continue;
+      const rows = Object.values(byWho).filter((r) => r && typeof r === 'object');
+      if (!rows.length) continue;
+      this.reports.set(pid, { name: String(rows[0].n || 'Player').slice(0, 16), why: new Set(rows.map((r) => r.r).filter((r) => r === 'speed' || r === 'flying')), n: rows.length });
+    }
+    this.onChange();
+  }
+  clearReports(pid) { if (this.isAdmin) this.t.clearReports?.(pid); }
+
   // ---------------------------------------------------------------- blocking (admins only)
   get isAdmin() { return !!this.t?.isAdmin; }
   block(pid) {
     const name = this.remotes.get(pid)?.info.name ?? this.everyone.get(pid)?.name ?? 'Player';
-    if (this.isAdmin && pid !== this.t.pid) this.t.block(pid, name);
+    const name2 = name === 'Player' ? this.reports.get(pid)?.name ?? name : name;
+    if (this.isAdmin && pid !== this.t.pid) { this.t.block(pid, name2); this.clearReports(pid); }
   }
   unblock(pid) { if (this.isAdmin) this.t.unblock(pid); }
   blockList(list) {
@@ -143,7 +193,7 @@ export class Multiplayer {
 
   // ---------------------------------------------------------------- incoming
   playerInfo(pid, info) {
-    if (this.blocked.has(pid)) return;
+    if (this.blocked.has(pid) || this.hidden.has(pid)) return;
     let p = this.remotes.get(pid);
     if (!p) { p = this.create(pid, info); const s = this.pending.get(pid); this.pending.delete(pid); if (s) setTimeout(() => this.playerState(pid, s), 0); }
     const changedCar = p.info.car !== info.car;
@@ -154,11 +204,12 @@ export class Multiplayer {
   }
 
   playerState(pid, s) {
-    if (this.blocked.has(pid) || !s || typeof s !== 'object' || typeof s.s !== 'string') return;
+    if (this.blocked.has(pid) || this.hidden.has(pid) || !s || typeof s !== 'object' || typeof s.s !== 'string') return;
     let p = this.remotes.get(pid);
     // positions stay in the database after players leave: only show players who are in the lobby
     if (!p) { this.pending.set(pid, s); return; }
     const a = [s.x, s.y, s.z, ...s.s.split(',')].map(Number);
+    if (this.watch(p, s)) return;                                         // (caught: hidden now)
     if (a.length < 17 || a.some((v) => !Number.isFinite(v))) return;
     // only values a real car can have: anything else is junk or a cheat, so it's ignored or clipped
     if (Math.abs(a[0]) > 3000 || Math.abs(a[2]) > 3000 || a[1] < -200 || a[1] > 2000) return;
@@ -298,7 +349,7 @@ export class Multiplayer {
       const dt = Math.min(c - mv.last.c, MOVE.MAX_GAP), d = (MOVE.SPEED * dt + MOVE.SLACK) * 0.85;
       if (Math.hypot(x - mv.last.x, y - mv.last.y, z - mv.last.z) > d) mv.needTp = true;
     }
-    if (mv.last && c <= mv.last.c) return;
+    if (mv.last && c - mv.last.c < MOVE.MIN_GAP + 5) return;           // (the database refuses them closer together)
     let k = mv.k, kt = mv.kt;
     if (mv.needTp && mv.last) {
       if (c - mv.kt < MOVE.TP_GAP + 150) return;            // (too soon after the last one: wait, others see you where you were)
@@ -307,8 +358,9 @@ export class Multiplayer {
     if (!mv.last) kt = c - 10000;
     this.hornSent = !!s.horn;
     this.sendT = 0;
-    Object.assign(mv, { k, kt, needTp: false, last: { x, y, z, c } });
-    this.t.send({ x, y, z, c, k, kt, s: [
+    const to = k !== mv.k && mv.to ? mv.to : undefined;               // (a teleport to a player says who to)
+    Object.assign(mv, { k, kt, needTp: false, to: null, last: { x, y, z, c } });
+    this.t.send({ x, y, z, c, k, kt, ...(to ? { to } : {}), s: [
       r(s.quat.x, 1e4), r(s.quat.y, 1e4), r(s.quat.z, 1e4), r(s.quat.w, 1e4),
       r(s.vel.x, 10), r(s.vel.y, 10), r(s.vel.z, 10), r(s.wy), r(s.steer), ...s.wheelY.map((y) => r(y)), s.air ? 1 : 0, s.horn ? 1 : 0,
     ].join(',') });

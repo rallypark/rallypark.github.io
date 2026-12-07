@@ -108,6 +108,8 @@ const smoke = new Dust(scene, Q.smoke, { color: 0xe9e9e6, grow: 3.4, rise: 0.7, 
 const audio = new CarAudio();
 let hornWas = false;
 const mp = new Multiplayer({ scene, RAPIER, world, vehicles: VEHICLES, envMap, camera, params });
+// (offline mode runs the database's movement check itself: it needs the map's start points and where others are)
+if (mp.t) mp.t.moveCtx = { starts: [map.spawn, ...map.lines.map((l) => l.start)].map((p) => [p.x, p.z]), player: (pid) => mp.remotes.get(pid)?.target.pos ?? null };
 mp.audio = audio;
 // live traffic (freeway map): runs off the server clock so everyone sees the same cars
 const traffic = map.lanes?.length ? new Traffic({ scene, RAPIER, world, lanes: map.lanes, vehicles: VEHICLES, envMap, now: () => mp.t?.now?.() ?? Date.now(), heightAt: map.heightAt, quality }) : null;
@@ -1231,6 +1233,13 @@ function drawPlayers() {
     html += `<div class="p-head">${esc(MAP_NAME[e.map] ?? e.map)}${e.map === MAP_ID || [...groups.values()].filter((g) => g.e.map === e.map).length > 1 ? ` · lobby ${e.lobby}` : ''}</div>`;
     html += list.map(([pid, p]) => row(p.name, p.car, `<span class="p-btns">${blk(pid)}<button class="go" data-go="${esc(pid)}"${off}>Go</button></span>`)).join('');
   }
+  // players your game caught moving in ways no car can (hidden here); and, for admins, everyone's reports
+  const whyText = (w) => (w === 'speed' ? 'too fast' : 'flying');
+  if (mp.hidden.size) html += `<div class="p-head">Hidden (caught cheating)</div>` + [...mp.hidden].map(([pid, h]) =>
+    row(h.name, null, `<span class="p-btns"><span class="p-why">${whyText(h.why)}</span>${blk(pid)}</span>`)).join('');
+  const reps = [...mp.reports].filter(([pid]) => !mp.hidden.has(pid));
+  if (mp.isAdmin && reps.length) html += `<div class="p-head">⚠ Reported by other players</div>` + reps.map(([pid, r]) =>
+    row(r.name, null, `<span class="p-btns"><span class="p-why">${[...r.why].map(whyText).join(', ')} · ${r.n}×</span>${blk(pid)}<button class="unblk" data-clear="${esc(pid)}" title="Ignore these reports">Clear</button></span>`)).join('');
   if (mp.isAdmin && mp.blocked.size) {
     html += `<div class="p-head">Blocked</div>` + [...mp.blocked].map(([pid, name]) =>
       `<div class="p-row"><div><div class="p-name">${esc(name)}</div><div class="p-car">Can’t play online</div></div><button class="unblk" data-unblock="${esc(pid)}">Unblock</button></div>`).join('');
@@ -1240,15 +1249,16 @@ function drawPlayers() {
 const showPlayers = (on) => { playersEl.hidden = !on; document.body.classList.toggle('players-open', on); if (on) drawPlayers(); };
 onlineEl.addEventListener('click', () => showPlayers(!playersOpen()));
 playersEl.addEventListener('click', (e) => {
-  const btn = e.target.closest('button[data-pid], button[data-go], button[data-block], button[data-unblock]');
+  const btn = e.target.closest('button[data-pid], button[data-go], button[data-block], button[data-unblock], button[data-clear]');
   if (!btn) return;
   btn.blur();                                     // (so Space doesn't press it again)
   if (btn.dataset.block) {
-    const pid = btn.dataset.block, name = mp.remotes.get(pid)?.info.name ?? mp.everyone.get(pid)?.name ?? 'this player';
+    const pid = btn.dataset.block, name = mp.remotes.get(pid)?.info.name ?? mp.everyone.get(pid)?.name ?? mp.hidden.get(pid)?.name ?? mp.reports.get(pid)?.name ?? 'this player';
     if (confirm(`Block ${name}? They'll vanish for everyone and won't be able to play online, chat or set times until you unblock them.`)) { mp.block(pid); mp.toast(`Blocked ${name}`); }
     return;
   }
   if (btn.dataset.unblock) { mp.unblock(btn.dataset.unblock); mp.toast('Unblocked'); return; }
+  if (btn.dataset.clear) { mp.clearReports(btn.dataset.clear); return; }
   if (btn.dataset.go) goToPlayer(btn.dataset.go); else teleportTo(btn.dataset.pid);
   showPlayers(false);
 });
@@ -1264,6 +1274,7 @@ function teleportTo(pid) {
   if (timer.running) runMsg(`<div class="r-name">${esc(timer.line.name)}</div><div class="r-sub">Run cancelled: teleported</div>`, 1.5);
   timer.cancel(); timer.jump();
   car.reset({ x, y: groundAt(x, z, p.pos.y + 2) + rideHeight(spec) + 0.3, z }, yaw);
+  mp.teleportedTo(pid);
   capturePose(curPos, curQuat); prevPos.copy(curPos); prevQuat.copy(curQuat);
   chase.snap();
   mp.toast(`Teleported to ${p.info.name}`);
