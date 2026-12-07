@@ -29,7 +29,7 @@ function toBoards(val) {
 }
 
 export function createLeaderboard(params) {
-  const local = params.get('net') === 'local' || !FIREBASE_CONFIG;
+  const local = params.get('net') === 'local' || params.has('debug') || !FIREBASE_CONFIG;   // (debug games never go online)
   return local ? localBoard() : onlineBoard();
 }
 

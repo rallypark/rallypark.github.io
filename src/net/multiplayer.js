@@ -84,10 +84,20 @@ export class Multiplayer {
     if (!p) p = this.create(pid, { name: '…', car: 'rally' });
     const a = String(s).split(',').map(Number);
     if (a.length < 17 || a.some((v) => !Number.isFinite(v))) return;
-    const T = p.target;
-    T.pos.set(a[0], a[1], a[2]); T.quat.set(a[3], a[4], a[5], a[6]).normalize();
-    T.vel.set(a[7], a[8], a[9]); T.wy = a[10]; T.steer = a[11];
-    T.wheelY = [a[12], a[13], a[14], a[15]]; T.air = a[16] > 0;
+    // only values a real car can have: anything else is junk or a cheat, so it's ignored or clipped
+    if (Math.abs(a[0]) > 3000 || Math.abs(a[2]) > 3000 || a[1] < -200 || a[1] > 2000) return;
+    if (Math.hypot(a[3], a[4], a[5], a[6]) < 0.5) return;
+    const T = p.target, now = performance.now() / 1000;
+    _q.set(a[3], a[4], a[5], a[6]).normalize();
+    // spinning faster than any flip for a while (a "spinbot"): show the car upright for a few seconds instead
+    if (p.seen && !p.stale) {
+      const gap = Math.max(0.05, now - p.recvT), rate = T.quat.angleTo(_q) / gap;
+      p.spinT = rate > 12.5 ? (p.spinT ?? 0) + gap : Math.max(0, (p.spinT ?? 0) - gap * 0.5);   // (real flips and rolls peak about 11 rad/s)
+      if (p.spinT > 0.4) p.spoofUntil = now + 3;
+    }
+    T.pos.set(a[0], a[1], a[2]); T.quat.copy(_q);
+    T.vel.set(clip(a[7], 120), clip(a[8], 120), clip(a[9], 120)); T.wy = clip(a[10], 12); T.steer = clip(a[11], 1);
+    T.wheelY = [a[12], a[13], a[14], a[15]].map((y) => clip(y, 2)); T.air = a[16] > 0;
     const horn = a[17] > 0;
     if (horn && !p.horn && this.audio) p.horn = this.audio.makeHorn(p.info.car);
     p.hornOn = horn;
@@ -182,8 +192,11 @@ export class Multiplayer {
       }
       p.body.setEnabled(!p.ghost);
       p.wasSolid = !p.ghost;
-      _q.setFromAxisAngle(_up, T.wy * a).multiply(T.quat);
-      p.quat.slerp(_q, k);
+      if (p.spoofUntil > now) _q.setFromAxisAngle(_up, Math.atan2(T.vel.x, T.vel.z) || 0);   // spinbot: just show it upright
+      else _q.setFromAxisAngle(_up, T.wy * a).multiply(T.quat);
+      // never turn faster than a real flip (so faked spins can't whirl about on your screen)
+      const ang = p.quat.angleTo(_q), maxTurn = 14 * dt;
+      p.quat.slerp(_q, ang > maxTurn / k ? maxTurn / ang : k);
       p.body.setNextKinematicTranslation(p.pos);
       p.body.setNextKinematicRotation(p.quat);
     }
@@ -246,3 +259,4 @@ export class Multiplayer {
 }
 
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _f = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+const clip = (v, m) => Math.max(-m, Math.min(m, v));

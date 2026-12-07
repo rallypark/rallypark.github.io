@@ -18,9 +18,14 @@ import { createLeaderboard } from './net/leaderboard.js';
 import { Multiplayer } from './net/multiplayer.js';
 import { Race } from './race.js';
 import { Traffic } from './traffic.js';
+import { RunGuard } from './runGuard.js';
 
 // ---------------------------------------------------------------- quality
 const params = new URLSearchParams(location.search);
+// Debug hooks (window.__rp and friends, used by the test tools) only exist when the game runs on
+// this computer with ?debug. Never on the live site, so console cheat scripts have nothing to grab.
+// (location.hostname can't be faked by a script; a debug game also never goes online: see net/)
+const DEV = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') && params.has('debug');
 const quality = params.get('q') || localStorage.getItem('rp-quality') || 'high';
 const MAP_ID = MAP_DEFS[params.get('map')] ? params.get('map') : MAP_DEFS[localStorage.getItem('rp-map')] ? localStorage.getItem('rp-map') : 'green';
 const ENV = MAP_DEFS[MAP_ID].env;
@@ -105,7 +110,7 @@ const mp = new Multiplayer({ scene, RAPIER, world, vehicles: VEHICLES, envMap, c
 mp.audio = audio;
 // live traffic (freeway map): runs off the server clock so everyone sees the same cars
 const traffic = map.lanes?.length ? new Traffic({ scene, RAPIER, world, lanes: map.lanes, vehicles: VEHICLES, envMap, now: () => mp.t?.now?.() ?? Date.now(), heightAt: map.heightAt, quality }) : null;
-if (params.has("debug")) window.__rpTraffic = traffic;
+if (DEV) window.__rpTraffic = traffic;
 
 // ---------------------------------------------------------------- line times + live leaderboards
 // medal times + the cars that can clear each line's gaps
@@ -119,6 +124,8 @@ for (const l of map.lines) {
 const MEDAL = [['🥇', 'Gold'], ['🥈', 'Silver'], ['🥉', 'Bronze']];
 const medalOf = (line, t) => (t === null || !line.medals ? -1 : line.medals.findIndex((m) => t <= m));
 const timer = new LineTimer(map.lines);
+const MIN_T = Object.freeze(Object.fromEntries(map.lines.map((l) => [l.key, l.minT ?? 0])));   // (a private copy: changing l.minT does nothing)
+const guard = new RunGuard();
 const lb = createLeaderboard(params);
 let boards = null;                         // { lineKey: [{ uid, n, t, c }] fastest first }
 let boardLine = null, boardUntil = 0, boardDirty = true;
@@ -162,7 +169,7 @@ function nearestLine() {
 function runMsg(html, secs) { runEl.innerHTML = html; runEl.classList.add('show'); runMsgUntil = performance.now() + secs * 1000; }
 function timerFrame(dt) {
   const ev = state === 'playing' && !flying ? timer.update(dt, carPos) : (timer.jump(), null);
-  if (ev?.type === 'start') { boardLine = ev.line; boardDirty = true; runMsgUntil = 0; ghostStart(ev.line); }
+  if (ev?.type === 'start') { boardLine = ev.line; boardDirty = true; runMsgUntil = 0; ghostStart(ev.line); guard.start(car); }
   if (ev?.type === 'cancel') ghostStop();
   if (ev?.type === 'cancel') runMsg(`<div class="r-name">${esc(ev.line.name)}</div><div class="r-sub">Run cancelled · ${ev.reason}</div>`, 2.5);
   // fell off a freeway deck: straight back to the start of the line
@@ -177,9 +184,10 @@ function timerFrame(dt) {
     const got = medalOf(line, t), had = medalOf(line, prev);
     const medal = got >= 0 ? `<div class="r-medal">${MEDAL[got][0]} ${MEDAL[got][1]}${had < 0 || got < had ? ' medal!' : ''}</div>` : line.medals ? `<div class="r-sub">Bronze is ${fmtTime(line.medals[2])}</div>` : '';
     runMsg(`<div class="r-name">${esc(line.name)}</div><div class="r-time">${fmtTime(t)}</div>${medal}<div class="r-sub${prev === null || t < prev ? ' good' : ''}">${verdict}</div>`, 5);
-    if (line.minT && t < line.minT) {
-      // quicker than any car can really do it: don't save it
-      runMsg(`<div class="r-name">${esc(line.name)}</div><div class="r-time">${fmtTime(t)}</div><div class="r-sub">Too quick to be real · not saved</div>`, 5);
+    const minT = MIN_T[line.key], cheat = guard.finish(car);
+    if ((minT && t < minT) || cheat) {
+      // quicker than any car can really do it, or the car did something impossible: don't save it
+      runMsg(`<div class="r-name">${esc(line.name)}</div><div class="r-time">${fmtTime(t)}</div><div class="r-sub">${cheat ? `Not saved · ${cheat}` : 'Too quick to be real · not saved'}</div>`, 5);
       ghostStop(); return;
     }
     lb.submit(BOARD_ID, line.key, { n: me().name, t, c: VEHICLES[vehicleIdx].id });
@@ -211,7 +219,9 @@ function timerFrame(dt) {
   }
   boardEl.classList.toggle('show', show && !!boardLine);
 }
-const me = () => ({ name: localStorage.getItem('rp-name') || 'Player', car: VEHICLES[vehicleIdx].id });
+// (names: up to 16 characters, none of < > & — the database refuses those)
+const cleanName = (n) => String(n ?? '').replace(/[<>&]/g, '').trim().slice(0, 16) || 'Player';
+const me = () => ({ name: cleanName(localStorage.getItem('rp-name')), car: VEHICLES[vehicleIdx].id });
 const carIcon = (c) => { const v = VEHICLES.find((x) => x.id === c); return v ? `<img class="b-car" src="assets/cars/${v.id}.png" alt="" title="${v.name}">` : '<span class="b-car"></span>'; };
 
 // ---------------------------------------------------------------- lobby races
@@ -441,7 +451,7 @@ addEventListener('blur', () => keys.clear());
 const down = (...codes) => codes.some((c) => keys.has(c));
 
 function readInput() {
-  if (window.__rpFrozen) return;
+  if (DEV && window.__rpFrozen) return;
   const inp = car.input;
   if (flying || state !== 'playing') { Object.assign(inp, { throttle: 0, brake: 0, steer: 0, handbrake: false, pitch: 0, roll: 0 }); return; }
   if (race.frozen) { Object.assign(inp, { throttle: 0, brake: 0, steer: 0, handbrake: true, pitch: 0, roll: 0 }); return; }
@@ -735,7 +745,7 @@ function frame(now) {
   readInput();
   acc += dt * timeScale;
   let steps = 0;
-  if (window.__rpPause || state !== 'playing') acc = 0;
+  if ((DEV && window.__rpPause) || state !== 'playing') acc = 0;
   while (acc >= STEP && steps < 5) {
     prevPos.copy(curPos); prevQuat.copy(curQuat);
     const pv = car.body.linvel(), wasGrounded = car.grounded, airBefore = car.airTime;
@@ -746,6 +756,7 @@ function frame(now) {
     mp.stepPhysics(STEP, car.body.translation());
     traffic?.step(STEP, car);
     world.step();
+    if (timer.running) guard.step(car, STEP);
     detectImpacts(pv, wasGrounded, airBefore);
     capturePose(curPos, curQuat);
     acc -= STEP; steps++;
@@ -943,7 +954,7 @@ function lineCamera(dt) {
 }
 
 const ui = createUI({
-  name(n) { localStorage.setItem('rp-name', n); ui.setName(n); setState('menu'); },
+  name(n) { n = cleanName(n); localStorage.setItem('rp-name', n); ui.setName(n); setState('menu'); },
   go(target) {
     if (target === 'garage' || target === 'settings') returnTo = state;
     if (target === 'menu' && (state === 'paused')) { flying = fly.active = false; document.exitPointerLock?.(); mp.leave(); }
@@ -1125,9 +1136,9 @@ mp.onChange();
 fpsEl.style.display = localStorage.getItem('rp-fps') === 'on' ? '' : 'none';
 ui.setCarName(VEHICLES[vehicleIdx].name);
 const savedName = localStorage.getItem('rp-name');
-if (savedName) ui.setName(savedName);
+if (savedName) ui.setName(cleanName(savedName));
 setState(savedName ? 'menu' : 'name');
 if (savedName && sessionStorage.getItem('rp-autoplay')) { sessionStorage.removeItem('rp-autoplay'); startGame(); }
 
 document.getElementById('loading').classList.add('hide');
-if (params.has('debug')) window.__rp = { race, ghost, weather, timer, lb, get boards() { return boards; }, renderer, setCam, cine, mp, renderThumb, lineStep, lineRide, setState: (x) => setState(x), get state() { return state; }, startGame: (toLines = false) => startGame(toLines), audio, map, camera, get car() { return car; }, get carVis() { return carVis; }, switchVehicle, setVehicle: (id) => { const p = car.body.translation(); spawnVehicle(VEHICLES.findIndex((v) => v.id === id), p, car.yaw()); }, keys, chase, fly, setFly: (v) => { flying = fly.active = v; }, resetCar, world, ff: (n, inp) => { for (let i = 0; i < n; i++) { Object.assign(car.input, inp); car.step(STEP); mp.stepPhysics(STEP, car.body.translation()); world.step(); } capturePose(curPos, curQuat); prevPos.copy(curPos); prevQuat.copy(curQuat); } }; // for debugging in the console
+if (DEV) window.__rp = { race, ghost, weather, timer, lb, get boards() { return boards; }, renderer, setCam, cine, mp, renderThumb, lineStep, lineRide, setState: (x) => setState(x), get state() { return state; }, startGame: (toLines = false) => startGame(toLines), audio, map, camera, get car() { return car; }, get carVis() { return carVis; }, switchVehicle, setVehicle: (id) => { const p = car.body.translation(); spawnVehicle(VEHICLES.findIndex((v) => v.id === id), p, car.yaw()); }, keys, chase, fly, setFly: (v) => { flying = fly.active = v; }, resetCar, world, ff: (n, inp) => { for (let i = 0; i < n; i++) { Object.assign(car.input, inp); car.step(STEP); mp.stepPhysics(STEP, car.body.translation()); world.step(); } capturePose(curPos, curQuat); prevPos.copy(curPos); prevQuat.copy(curQuat); } }; // for debugging in the console

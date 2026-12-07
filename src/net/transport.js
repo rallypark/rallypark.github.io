@@ -18,7 +18,7 @@ const newId = () => Math.random().toString(36).slice(2, 10);
 const timeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`${what} timed out`)), ms))]);
 
 export function pickTransport(params) {
-  if (params.get('net') === 'local') return localTransport();
+  if (params.get('net') === 'local' || params.has('debug')) return localTransport();   // (debug games never go online)
   if (FIREBASE_CONFIG) return firebaseTransport();
   return null;
 }

@@ -387,6 +387,7 @@ export class CarPhysics {
   }
 
   reset(pos, yaw) {
+    this.resets = (this.resets ?? 0) + 1;          // (the run anti-cheat ignores the jump a reset makes)
     this.flip = null;
     this.body.setTranslation(pos, true);
     this.body.setRotation(yawQuat(yaw), true);
