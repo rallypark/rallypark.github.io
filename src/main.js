@@ -135,7 +135,13 @@ let runMsgUntil = 0;
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const lineByKey = (k) => map.lines.find((l) => l.key === k);
 const myBest = (key) => boards?.[key]?.find((r) => r.uid === lb.uid)?.t ?? null;
-lb.watch(BOARD_ID, (b) => {
+let rawBoards = null;
+// times from players an admin has blocked don't show
+const unblocked = (b) => Object.fromEntries(Object.entries(b).map(([k, rows]) => [k, rows.filter((r) => !mp.blocked.has(r.uid))]));
+function reboard() { if (rawBoards) { boards = unblocked(rawBoards); boardDirty = true; if (state === 'lines') ui.setLineBoard(pickerHtml(map.lines[lineIdx])); } }
+lb.watch(BOARD_ID, (raw) => {
+  rawBoards = raw;
+  const b = unblocked(raw);
   // tell everyone about new records (not on the first load, and not your own)
   if (boards) for (const [key, rows] of Object.entries(b)) {
     const was = boards[key]?.[0], now = rows[0], line = lineByKey(key);
@@ -881,7 +887,7 @@ function frame(now) {
   const hornOn = state === 'playing' && keys.has('KeyE');
   if (hornOn !== hornWas) { audio.horn(hornOn); hornWas = hornOn; }
   mp.sendLocal(dt, { pos: carPos, quat: carQuat, vel: car.body.linvel(), wy: car.body.angvel().y, steer: car.steerAngle ?? 0,
-    wheelY: carVis.wheels.map((w) => w.steer.position.y), air: car.airTime > 0.15, horn: hornOn });
+    wheelY: carVis.wheels.map((w) => w.steer.position.y), air: car.airTime > 0.15, horn: hornOn, resets: car.resets ?? 0 });
   effects(dt);
   timerFrame(dt * timeScale);
   goFrame();
@@ -1073,6 +1079,7 @@ const ui = createUI({
 });
 function refreshSettings() {
   ui.setSettings({ quality, sound: audio.muted ? 'off' : 'on', fps: localStorage.getItem('rp-fps') === 'on' ? 'on' : 'off', chat: chat.enabled ? 'on' : 'off',
+    pid: mp.t?.pid ?? null, admin: mp.isAdmin,
     note: 'Use Low on slower laptops. Changing graphics reloads the game.' });
 }
 function showGarage() {
@@ -1189,8 +1196,10 @@ function drawPlayers() {
   const off = race.riding ? ' disabled title="Not during a race"' : '';
   const row = (name, car, btn) => `<div class="p-row"><div><div class="p-name">${esc(name)}</div><div class="p-car">${esc(carName(car))}</div></div>${btn}</div>`;
   const here = [...mp.remotes.values()].filter((p) => p.seen && !p.stale);
+  // admins (you, set in the Firebase console) also get Block on everyone, and the blocked list
+  const blk = (pid) => mp.isAdmin ? `<button class="blk" data-block="${esc(pid)}" title="Block from online play">Block</button>` : '';
   let html = `<div class="p-head">In your lobby</div>` + (here.length
-    ? here.map((p) => row(p.info.name, p.info.car, `<button data-pid="${esc(p.pid)}"${off}>Teleport</button>`)).join('')
+    ? here.map((p) => row(p.info.name, p.info.car, `<span class="p-btns">${blk(p.pid)}<button data-pid="${esc(p.pid)}"${off}>Teleport</button></span>`)).join('')
     : `<div class="p-empty">No one else here yet</div>`);
   // everyone else, by map (your map's other lobbies first)
   const groups = new Map();
@@ -1203,16 +1212,26 @@ function drawPlayers() {
   const order = [...groups.values()].sort((a, b) => (b.e.map === MAP_ID) - (a.e.map === MAP_ID) || a.e.map.localeCompare(b.e.map) || a.e.lobby - b.e.lobby);
   for (const { e, list } of order) {
     html += `<div class="p-head">${esc(MAP_NAME[e.map] ?? e.map)}${e.map === MAP_ID || [...groups.values()].filter((g) => g.e.map === e.map).length > 1 ? ` · lobby ${e.lobby}` : ''}</div>`;
-    html += list.map(([pid, p]) => row(p.name, p.car, `<button class="go" data-go="${esc(pid)}"${off}>Go</button>`)).join('');
+    html += list.map(([pid, p]) => row(p.name, p.car, `<span class="p-btns">${blk(pid)}<button class="go" data-go="${esc(pid)}"${off}>Go</button></span>`)).join('');
+  }
+  if (mp.isAdmin && mp.blocked.size) {
+    html += `<div class="p-head">Blocked</div>` + [...mp.blocked].map(([pid, name]) =>
+      `<div class="p-row"><div><div class="p-name">${esc(name)}</div><div class="p-car">Can’t play online</div></div><button class="unblk" data-unblock="${esc(pid)}">Unblock</button></div>`).join('');
   }
   if (html !== playersEl._html) playersEl.innerHTML = playersEl._html = html;   // (only when it changes, so the buttons stay clickable)
 }
 const showPlayers = (on) => { playersEl.hidden = !on; document.body.classList.toggle('players-open', on); if (on) drawPlayers(); };
 onlineEl.addEventListener('click', () => showPlayers(!playersOpen()));
 playersEl.addEventListener('click', (e) => {
-  const btn = e.target.closest('button[data-pid], button[data-go]');
+  const btn = e.target.closest('button[data-pid], button[data-go], button[data-block], button[data-unblock]');
   if (!btn) return;
   btn.blur();                                     // (so Space doesn't press it again)
+  if (btn.dataset.block) {
+    const pid = btn.dataset.block, name = mp.remotes.get(pid)?.info.name ?? mp.everyone.get(pid)?.name ?? 'this player';
+    if (confirm(`Block ${name}? They'll vanish for everyone and won't be able to play online, chat or set times until you unblock them.`)) { mp.block(pid); mp.toast(`Blocked ${name}`); }
+    return;
+  }
+  if (btn.dataset.unblock) { mp.unblock(btn.dataset.unblock); mp.toast('Unblocked'); return; }
   if (btn.dataset.go) goToPlayer(btn.dataset.go); else teleportTo(btn.dataset.pid);
   showPlayers(false);
 });
@@ -1231,6 +1250,7 @@ function teleportTo(pid) {
   chase.snap();
   mp.toast(`Teleported to ${p.info.name}`);
 }
+let blockedSeen = 0;
 // Go: to a player on another map (reload into that map, then their lobby) or in another lobby here
 // (switch lobby). Once they show up in the new lobby, goFrame teleports you to them.
 let pendingGo = null;
@@ -1260,6 +1280,8 @@ function goFrame() {
 }
 mp.onChange = () => {
   chat.canSend = mp.joined;
+  if (mp.blocked.size !== blockedSeen) { blockedSeen = mp.blocked.size; reboard(); }
+  if (state.startsWith('settings')) refreshSettings();
   ui.setLobby(mp.statusText());
   onlineEl.textContent = mp.joined ? `${mp.total} online` : mp.status === 'connecting' ? 'Connecting…' : '';
   onlineEl.style.display = onlineEl.textContent ? '' : 'none';

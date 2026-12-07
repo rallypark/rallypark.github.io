@@ -3,7 +3,8 @@
 //   BroadcastChannel (browser tabs on one computer, for testing: add ?net=local to the URL)
 //
 // transport.join(mapId, me)  -> { lobby, n } and starts events
-// transport.send(stateString), transport.update(me), transport.leave()
+// transport.send(position) — { x, y, z, s, c, k, kt }, checked by the rules (see moveCheck.js);
+// a rejected one calls onSendFail() — transport.update(me), transport.leave()
 // events: onPlayer(pid, info), onState(pid, string), onLeave(pid)
 //
 // Races (one at a time per lobby): race = { id, host, hn, line, at (server ms), riders: {pid: {n, c}}, results: {pid: {n, t, c}} }
@@ -18,9 +19,14 @@
 // Chat (everyone online, every map): transport.chat(text) -> onChat(pid, { n: name, m: text, p: map }).
 // Each player has one slot, v2/chat/{you} = { n, m, p, t }: a new message replaces your last one,
 // and the rules only allow one every 1.5 s.
+//
+// Blocking (admins only: v2/admins/{uid} = true, added by hand in the Firebase console):
+// transport.block(pid, name) / unblock(pid) -> v2/blocked/{pid}. Everyone gets onBlocked({ pid: entry }),
+// and the rules refuse anything a blocked player tries to write. transport.isAdmin says if you're one.
 
 import { FIREBASE_CONFIG, MAX_PLAYERS } from './config.js';
 import { getDb } from './firebase.js';
+import { moveOK } from './moveCheck.js';
 
 const newId = () => Math.random().toString(36).slice(2, 10);
 const timeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`${what} timed out`)), ms))]);
@@ -35,8 +41,11 @@ function firebaseTransport() {
   let db, F, pid = null, base = null, unsubs = [], meRef, stateRef, raceRef, riderRef, presRef, chatRef, offset = 0, race = null, curMap = null, curName = '';
   const t = {
     kind: 'online', pid,
-    onPlayer() {}, onState() {}, onLeave() {}, onRace() {}, onSay() {}, onPresence() {}, onChat() {},
+    onPlayer() {}, onState() {}, onLeave() {}, onRace() {}, onSay() {}, onPresence() {}, onChat() {}, onBlocked() {}, onSendFail() {},
+    isAdmin: false,
     now: () => Date.now() + offset,
+    block(who, name) { if (t.isAdmin) F.set(F.ref(db, `v2/blocked/${who}`), { n: String(name).slice(0, 16), t: F.serverTimestamp() }).catch((e) => console.warn('block:', e)); },
+    unblock(who) { if (t.isAdmin) F.remove(F.ref(db, `v2/blocked/${who}`)).catch((e) => console.warn('unblock:', e)); },
     chat(m) { if (chatRef) F.set(chatRef, { n: curName, m: String(m).slice(0, 100), p: curMap, t: F.serverTimestamp() }).catch(() => {}); },
     say(m) { if (base) F.set(F.ref(db, `${base}/feed/${pid}`), { m: String(m).slice(0, 60), t: F.serverTimestamp() }).catch(() => {}); },
     raceHost(r) { F.set(raceRef, r).catch(() => {}); F.onDisconnect(raceRef).remove(); },
@@ -51,6 +60,9 @@ function firebaseTransport() {
     async join(mapId, me, want = null) {
       if (!db) ({ F, db, uid: pid } = await timeout(getDb(), 10000, 'Loading'));
       t.pid = pid;                                   // your sign-in id: the rules only let you write your own entries
+      // blocked by an admin: no online play (the rules would refuse everything anyway)
+      if ((await timeout(F.get(F.ref(db, `v2/blocked/${pid}`)), 8000, 'Connecting')).exists()) throw Object.assign(new Error('blocked'), { blocked: true });
+      t.isAdmin = (await F.get(F.ref(db, `v2/admins/${pid}`)).catch(() => null))?.val() === true;
       // the lobby asked for (to go to a friend) if it has room, else the first lobby for this map with room in it
       const room = async (k) => (await timeout(F.get(F.ref(db, `v2/lobbies/${mapId}-${k}/players`)), 8000, 'Connecting')).size < MAX_PLAYERS;
       let n = 1;
@@ -60,8 +72,10 @@ function firebaseTransport() {
       meRef = F.ref(db, `${base}/players/${pid}`);
       stateRef = F.ref(db, `${base}/state/${pid}`);
       await F.onDisconnect(meRef).remove();
-      await F.onDisconnect(stateRef).remove();
       await F.set(meRef, { name: me.name, car: me.car, t: F.serverTimestamp() });
+      // your position here stays in the database when you leave (the rules check each new one against
+      // the last, so it can't be wiped to skip the check): pick up from it
+      t.lastState = (await F.get(stateRef).catch(() => null))?.val() ?? null;
       // presence: who's online on every map
       presRef = F.ref(db, `v2/presence/${pid}`);
       await F.onDisconnect(presRef).remove();
@@ -79,6 +93,7 @@ function firebaseTransport() {
         F.onChildChanged(states, each((k, v) => t.onState(k, v))),
         F.onValue(F.ref(db, '.info/serverTimeOffset'), (s) => { offset = s.val() || 0; }),
         F.onValue(F.ref(db, 'v2/presence'), (s) => t.onPresence(s.val() || {})),
+        F.onValue(F.ref(db, 'v2/blocked'), (s) => t.onBlocked(s.val() || {})),
         // chat: only fresh messages (not whatever was said before we joined)
         ...['onChildAdded', 'onChildChanged'].map((ev) => F[ev](F.ref(db, 'v2/chat'), (s) => {
           const v = s.val();
@@ -93,7 +108,7 @@ function firebaseTransport() {
       ];
       return { lobby: `${mapId}-${n}`, n };
     },
-    send(s) { if (stateRef) F.set(stateRef, s).catch(() => {}); },
+    send(s) { if (stateRef) F.set(stateRef, s).catch(() => t.onSendFail()); },
     update(me) {
       if (meRef) F.update(meRef, { name: me.name, car: me.car }).catch(() => {});
       if (presRef) F.update(presRef, { n: me.name, c: me.car, t: F.serverTimestamp() }).catch(() => {});
@@ -103,7 +118,7 @@ function firebaseTransport() {
       if (race?.host === pid) t.raceEnd();
       unsubs.forEach((u) => u()); unsubs = [];
       t.raceUnride(); race = null;
-      if (meRef) { F.onDisconnect(meRef).cancel(); F.onDisconnect(stateRef).cancel(); F.remove(meRef); F.remove(stateRef); }
+      if (meRef) { F.onDisconnect(meRef).cancel(); F.remove(meRef); }
       if (presRef) { F.onDisconnect(presRef).cancel(); F.remove(presRef).catch(() => {}); }
       if (chatRef) { F.onDisconnect(chatRef).cancel(); F.remove(chatRef).catch(() => {}); }
       meRef = stateRef = presRef = chatRef = null;
@@ -113,8 +128,12 @@ function firebaseTransport() {
   return t;
 }
 
+function blockedList() { try { return JSON.parse(localStorage.getItem('rp-local-blocked') || '{}'); } catch { return {}; } }
+let blkCh = null;
+function saveBlocked(b) { localStorage.setItem('rp-local-blocked', JSON.stringify(b)); (blkCh ||= new BroadcastChannel('rp-blocked')).postMessage(1); }
+
 function localTransport() {
-  let ch = null, pch = null, cch = null, me = null, race = null, mine = null, pres = {};
+  let ch = null, pch = null, cch = null, bch = null, me = null, race = null, mine = null, pres = {}, sent = null;
   const pid = newId();
   const copy = () => race && JSON.parse(JSON.stringify(race));
   // race changes are applied here and posted to the other tabs, which apply them the same way
@@ -129,8 +148,12 @@ function localTransport() {
   const post = (m) => { ch?.postMessage(m); apply(m); };
   const t = {
     kind: 'local', pid,
-    onPlayer() {}, onState() {}, onLeave() {}, onRace() {}, onSay() {}, onPresence() {}, onChat() {},
+    onPlayer() {}, onState() {}, onLeave() {}, onRace() {}, onSay() {}, onPresence() {}, onChat() {}, onBlocked() {}, onSendFail() {},
+    isAdmin: new URLSearchParams(location.search).has('admin'),   // (testing only: ?net=local&admin)
     now: () => Date.now(),
+    // the block list lives in this browser's storage, shared by its tabs
+    block(who, name) { if (t.isAdmin) { const b = blockedList(); b[who] = { n: name, t: Date.now() }; saveBlocked(b); t.onBlocked(b); } },
+    unblock(who) { if (t.isAdmin) { const b = blockedList(); delete b[who]; saveBlocked(b); t.onBlocked(b); } },
     chat(m) { if (mine) cch?.postMessage({ pid, v: { n: mine.n, m: String(m).slice(0, 100), p: mine.m } }); },
     say(m) { ch?.postMessage({ type: 'say', pid, m: String(m).slice(0, 60) }); },
     raceHost(r) { post({ type: 'race', r }); },
@@ -139,7 +162,11 @@ function localTransport() {
     raceResult(id, r) { post({ type: 'result', id, pid, r }); },
     raceEnd() { post({ type: 'raceEnd' }); },
     async join(mapId, info) {
-      me = info;
+      if (blockedList()[pid]) throw Object.assign(new Error('blocked'), { blocked: true });
+      me = info; sent = null;
+      bch = new BroadcastChannel('rp-blocked');
+      bch.onmessage = () => t.onBlocked(blockedList());
+      setTimeout(() => t.onBlocked(blockedList()), 0);
       // presence: every tab on every map shares one channel
       mine = { n: info.name, c: info.car, m: mapId, l: 1 };
       pres = { [pid]: mine };
@@ -168,7 +195,12 @@ function localTransport() {
       ch.postMessage({ type: 'hello', pid, info: me });
       return { lobby: `${mapId}-1`, n: 1 };
     },
-    send(s) { ch?.postMessage({ type: 'state', pid, s }); },
+    // the same check the database rules make (moveCheck.js): a rejected position isn't sent
+    send(s) {
+      if (!moveOK(sent, s, Date.now())) { console.debug('position refused', sent, s); setTimeout(() => t.onSendFail(), 0); return; }
+      sent = s;
+      ch?.postMessage({ type: 'state', pid, s });
+    },
     update(info) {
       me = info; ch?.postMessage({ type: 'info', pid, info });
       if (mine) { mine = { ...mine, n: info.name, c: info.car }; pres[pid] = mine; pch?.postMessage({ pid, e: mine }); t.onPresence({ ...pres }); }
@@ -176,7 +208,7 @@ function localTransport() {
     leave() {
       ch?.postMessage({ type: 'bye', pid }); ch?.close(); ch = null; race = null;
       pch?.postMessage({ pid, e: null }); pch?.close(); pch = null; mine = null; pres = {}; t.onPresence({});
-      cch?.close(); cch = null;
+      cch?.close(); cch = null; bch?.close(); bch = null; sent = null;
     },
   };
   return t;

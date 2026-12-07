@@ -4,6 +4,7 @@
 // second. Other cars are drawn smoothly between updates (we predict ahead with their speed).
 // They're see-through: no collisions between players, so nobody gets launched in a race.
 
+import { MOVE } from './moveCheck.js';
 import * as THREE from 'three';
 import { MAX_PLAYERS } from './config.js';
 import { pickTransport } from './transport.js';
@@ -19,6 +20,8 @@ export class Multiplayer {
     this.status = this.t ? 'idle' : 'off';
     this.remotes = new Map();
     this.everyone = new Map();       // everyone online on every map but you: pid -> { name, car, map, lobby }
+    this.blocked = new Map();        // players an admin has blocked: pid -> name (hidden, and the rules refuse their writes)
+    this.pending = new Map();        // positions of players not (yet) in the lobby list
     this.lobby = null;
     this.sendT = 0;
     this.tagsEl = document.getElementById('tags');
@@ -27,12 +30,14 @@ export class Multiplayer {
     if (!this.t) return;
     this.t.onPlayer = (pid, info) => this.playerInfo(pid, info);
     this.t.onState = (pid, s) => this.playerState(pid, s);
-    this.t.onLeave = (pid) => this.remove(pid, true);
+    this.t.onLeave = (pid) => { this.pending.delete(pid); this.remove(pid, true); };
     this.t.onRace = (r) => this.onRace(r);
     this.t.onPresence = (all) => this.presence(all);
     this.t.onChat = (pid, v) => this.chatIn(pid, v);
+    this.t.onBlocked = (list) => this.blockList(list);
+    this.t.onSendFail = () => { this.mv.needTp = true; };     // (the database said no: next one goes as a teleport)
     this.onChat = () => {};
-    this.t.onSay = (pid, m) => { const p = this.remotes.get(pid); if (p) this.toast(`🎉 ${p.info.name} ${m}`); };
+    this.t.onSay = (pid, m) => { const p = this.remotes.get(pid); if (p && !this.blocked.has(pid)) this.toast(`🎉 ${p.info.name} ${m}`); };
     this.onRace = () => {};
   }
 
@@ -45,6 +50,7 @@ export class Multiplayer {
     if (this.status === 'off') return 'Single player';
     if (this.status === 'connecting') return 'Connecting…';
     if (this.status === 'error') return 'Offline: couldn’t connect';
+    if (this.status === 'blocked') return 'Blocked from playing online';
     if (this.status === 'online') return `Lobby ${this.lobby.n} · ${this.count}/${MAX_PLAYERS} online`;
     return '';
   }
@@ -53,11 +59,16 @@ export class Multiplayer {
     if (!this.t || this.status === 'online' || this.status === 'connecting') return;
     this.status = 'connecting'; this.onChange();
     try {
+      this.mv = { k: 0, kt: -1e12, last: null, needTp: false, resets: null };
       this.lobby = await this.t.join(mapId, me, lobby);
+      // your last position in this lobby (from an earlier visit): the next one must follow on from it
+      const o = this.t.lastState;
+      if (o && typeof o === 'object' && [o.x, o.y, o.z, o.c, o.k, o.kt].every(Number.isFinite)) Object.assign(this.mv, { k: o.k, kt: o.kt, last: { x: o.x, y: o.y, z: o.z, c: o.c } });
       this.status = 'online';
     } catch (e) {
       console.warn('multiplayer:', e);
-      this.status = 'error';
+      this.status = e?.blocked ? 'blocked' : 'error';
+      if (e?.blocked) this.toast('You’ve been blocked from playing online', 6);
     }
     this.onChange();
   }
@@ -66,18 +77,38 @@ export class Multiplayer {
     if (!this.t || this.status !== 'online') return;
     this.t.leave();
     for (const pid of [...this.remotes.keys()]) this.remove(pid, false);
+    this.pending.clear();
     this.status = 'idle'; this.lobby = null;
     this.onChange();
   }
 
   updateMe(me) { if (this.joined) this.t.update(me); }
 
+  // ---------------------------------------------------------------- blocking (admins only)
+  get isAdmin() { return !!this.t?.isAdmin; }
+  block(pid) {
+    const name = this.remotes.get(pid)?.info.name ?? this.everyone.get(pid)?.name ?? 'Player';
+    if (this.isAdmin && pid !== this.t.pid) this.t.block(pid, name);
+  }
+  unblock(pid) { if (this.isAdmin) this.t.unblock(pid); }
+  blockList(list) {
+    this.blocked.clear();
+    for (const [pid, e] of Object.entries(list || {})) this.blocked.set(pid, String(e?.n || 'Player').slice(0, 16));
+    if (this.t.pid && this.blocked.has(this.t.pid) && this.joined) {       // you've just been blocked
+      this.leave();
+      this.status = 'blocked';
+      this.toast('You’ve been blocked from playing online', 6);
+    }
+    for (const pid of this.blocked.keys()) { if (this.remotes.has(pid)) this.remove(pid, false); this.everyone.delete(pid); }
+    this.onChange();
+  }
+
   // the presence list (from other players, so it's checked before use)
   presence(all) {
     const cars = new Set(this.vehicles.map((v) => v.id));
     this.everyone.clear();
     for (const [pid, e] of Object.entries(all || {})) {
-      if (pid === this.t.pid || !e || typeof e !== 'object' || pid.length > 64) continue;
+      if (pid === this.t.pid || this.blocked.has(pid) || !e || typeof e !== 'object' || pid.length > 64) continue;
       const lobby = Number(e.l), map = String(e.m);
       if (!/^(green|canyon|snow|freeway)$/.test(map) || !Number.isInteger(lobby) || lobby < 1 || lobby > 49) continue;
       this.everyone.set(pid, { name: String(e.n || 'Player').slice(0, 16), car: cars.has(e.c) ? e.c : 'rally', map, lobby });
@@ -89,7 +120,7 @@ export class Multiplayer {
   // chat (to everyone online, on every map)
   chat(text) { if (this.joined) this.t.chat(text); }
   chatIn(pid, v) {
-    if (!v || typeof v !== 'object' || typeof v.m !== 'string') return;
+    if (!v || typeof v !== 'object' || typeof v.m !== 'string' || this.blocked.has(pid)) return;
     const text = v.m.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim().slice(0, 100);
     if (!text) return;
     const map = /^(green|canyon|snow|freeway)$/.test(v.p) ? v.p : null;
@@ -98,8 +129,9 @@ export class Multiplayer {
 
   // ---------------------------------------------------------------- incoming
   playerInfo(pid, info) {
+    if (this.blocked.has(pid)) return;
     let p = this.remotes.get(pid);
-    if (!p) p = this.create(pid, info);
+    if (!p) { p = this.create(pid, info); const s = this.pending.get(pid); this.pending.delete(pid); if (s) setTimeout(() => this.playerState(pid, s), 0); }
     const changedCar = p.info.car !== info.car;
     p.info = { ...info, name: String(info.name || 'Player').slice(0, 16) };
     p.tag.textContent = p.info.name;
@@ -108,9 +140,11 @@ export class Multiplayer {
   }
 
   playerState(pid, s) {
+    if (this.blocked.has(pid) || !s || typeof s !== 'object' || typeof s.s !== 'string') return;
     let p = this.remotes.get(pid);
-    if (!p) p = this.create(pid, { name: '…', car: 'rally' });
-    const a = String(s).split(',').map(Number);
+    // positions stay in the database after players leave: only show players who are in the lobby
+    if (!p) { this.pending.set(pid, s); return; }
+    const a = [s.x, s.y, s.z, ...s.s.split(',')].map(Number);
     if (a.length < 17 || a.some((v) => !Number.isFinite(v))) return;
     // only values a real car can have: anything else is junk or a cheat, so it's ignored or clipped
     if (Math.abs(a[0]) > 3000 || Math.abs(a[2]) > 3000 || a[1] < -200 || a[1] > 2000) return;
@@ -123,6 +157,7 @@ export class Multiplayer {
       p.spinT = rate > 12.5 ? (p.spinT ?? 0) + gap : Math.max(0, (p.spinT ?? 0) - gap * 0.5);   // (real flips and rolls peak about 11 rad/s)
       if (p.spinT > 0.4) p.spoofUntil = now + 3;
     }
+    const jump = T.pos.distanceTo(_f.set(a[0], a[1], a[2])) > 40;          // (a teleport: no sliding across the map)
     T.pos.set(a[0], a[1], a[2]); T.quat.copy(_q);
     T.vel.set(clip(a[7], 120), clip(a[8], 120), clip(a[9], 120)); T.wy = clip(a[10], 12); T.steer = clip(a[11], 1);
     T.wheelY = [a[12], a[13], a[14], a[15]].map((y) => clip(y, 2)); T.air = a[16] > 0;
@@ -130,7 +165,7 @@ export class Multiplayer {
     if (horn && !p.horn && this.audio) p.horn = this.audio.makeHorn(p.info.car);
     p.hornOn = horn;
     p.recvT = performance.now() / 1000;
-    if (!p.seen || p.stale) { p.pos.copy(T.pos); p.quat.copy(T.quat); }
+    if (!p.seen || p.stale || jump) { p.pos.copy(T.pos); p.quat.copy(T.quat); }
     p.seen = true; p.stale = false;
     p.vis.root.visible = true;
     this.onChange();
@@ -241,12 +276,28 @@ export class Multiplayer {
     const moving = Math.hypot(s.vel.x, s.vel.y, s.vel.z) > 0.3 || Math.abs(s.wy) > 0.1;
     const hornChanged = !!s.horn !== !!this.hornSent;
     if (this.sendT < (moving ? SEND_MOVING : SEND_IDLE) && !hornChanged) return;
+    // the database checks every position (moveCheck.js): no faster than a car can go, and a teleport
+    // (respawn, restart, teleport to someone) at most every 3 s, sent as one by counting it in k
+    const mv = this.mv, c = Math.round(this.t.now()), x = r(s.pos.x), y = r(s.pos.y), z = r(s.pos.z);
+    if (s.resets !== mv.resets) { if (mv.resets !== null) mv.needTp = true; mv.resets = s.resets; }
+    if (mv.last && !mv.needTp) {
+      const dt = Math.min(c - mv.last.c, MOVE.MAX_GAP), d = (MOVE.SPEED * dt + MOVE.SLACK) * 0.85;
+      if (Math.hypot(x - mv.last.x, y - mv.last.y, z - mv.last.z) > d) mv.needTp = true;
+    }
+    if (mv.last && c <= mv.last.c) return;
+    let k = mv.k, kt = mv.kt;
+    if (mv.needTp && mv.last) {
+      if (c - mv.kt < MOVE.TP_GAP + 150) return;            // (too soon after the last one: wait, others see you where you were)
+      k = mv.k + 1; kt = c;
+    }
+    if (!mv.last) kt = c - 10000;
     this.hornSent = !!s.horn;
     this.sendT = 0;
-    this.t.send([
-      r(s.pos.x), r(s.pos.y), r(s.pos.z), r(s.quat.x, 1e4), r(s.quat.y, 1e4), r(s.quat.z, 1e4), r(s.quat.w, 1e4),
+    Object.assign(mv, { k, kt, needTp: false, last: { x, y, z, c } });
+    this.t.send({ x, y, z, c, k, kt, s: [
+      r(s.quat.x, 1e4), r(s.quat.y, 1e4), r(s.quat.z, 1e4), r(s.quat.w, 1e4),
       r(s.vel.x, 10), r(s.vel.y, 10), r(s.vel.z, 10), r(s.wy), r(s.steer), ...s.wheelY.map((y) => r(y)), s.air ? 1 : 0, s.horn ? 1 : 0,
-    ].join(','));
+    ].join(',') });
   }
 
   toast(text, secs = 2.8) {

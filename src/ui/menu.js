@@ -107,6 +107,7 @@ export function createUI(on) {
         <div class="row"><span>Chat</span><div class="seg" id="s-chat"><button data-v="off">Off</button><button data-v="on">On</button></div></div>
         <div class="row"><span>Show FPS</span><div class="seg" id="s-fps"><button data-v="off">Off</button><button data-v="on">On</button></div></div>
         <p class="muted small" id="s-note"></p>
+        <div class="s-id" id="s-id" hidden><span>Your player ID</span><code id="s-pid"></code><button id="s-copy">Copy</button><em id="s-admin" hidden>Admin</em></div>
       </div>
     </div>`));
   const seg = (id, cb) => setEl.querySelectorAll(`#${id} button`).forEach((b) => { b.onclick = () => cb(b.dataset.v); });
@@ -114,6 +115,10 @@ export function createUI(on) {
   seg('s-sound', (v) => on.setting('sound', v));
   seg('s-fps', (v) => on.setting('fps', v));
   seg('s-chat', (v) => on.setting('chat', v));
+  setEl.querySelector('#s-copy').onclick = (e) => {
+    const t = setEl.querySelector('#s-pid').textContent;
+    navigator.clipboard?.writeText(t).then(() => { e.target.textContent = 'Copied'; setTimeout(() => { e.target.textContent = 'Copy'; }, 1500); }, () => {});
+  };
 
   // ---------------------------------------------------------------- pause: just car, line, main menu
   const pauseEl = add('paused', $(`
@@ -187,7 +192,10 @@ export function createUI(on) {
     setFreeride(on) { pauseEl.querySelector('#p-keys').innerHTML = keyList(on); },
     setLobby(t) { pauseEl.querySelector('#p-lobby').textContent = t; },
     setMapThumb(id, url) { const t = mapsEl.querySelector(`[data-thumb="${id}"]`); if (t) t.style.backgroundImage = `url(${url})`; },
-    setSettings({ quality, sound, fps, chat, note }) {
+    setSettings({ quality, sound, fps, chat, note, pid, admin }) {
+      setEl.querySelector('#s-id').hidden = !pid;                    // (your online ID: for making you an admin)
+      setEl.querySelector('#s-pid').textContent = pid || '';
+      setEl.querySelector('#s-admin').hidden = !admin;
       const mark = (id, v) => setEl.querySelectorAll(`#${id} button`).forEach((b) => b.classList.toggle('on', b.dataset.v === v));
       mark('s-quality', quality); mark('s-sound', sound); mark('s-fps', fps); mark('s-chat', chat);
       setEl.querySelector('#s-note').textContent = note || '';

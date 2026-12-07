@@ -92,6 +92,25 @@
   <div id="chat" hidden></div>
   <div id="ui"></div>
 
-  <script type="module" src="src/main.js"></script>
+  <!-- Newest version check. GitHub Pages lets browsers keep old copies of files for up to 10 minutes,
+       and a mix of old and new files breaks the game. version.json changes with every update: if this
+       browser hasn't seen that version yet, it fetches every game file fresh, then reloads once. -->
+  <script type="module">
+    const KEY = 'rp-version';
+    let v = null;
+    try { v = await (await fetch('version.json', { cache: 'no-store' })).json(); } catch { /* no version file: just start */ }
+    if (v?.v && localStorage.getItem(KEY) !== v.v && sessionStorage.getItem(KEY) !== v.v) {
+      sessionStorage.setItem(KEY, v.v);              // (once a visit at most, so it can never loop)
+      await Promise.all((v.files || []).map((f) => fetch(f, { cache: 'reload' }).catch(() => {})));
+      try { localStorage.setItem(KEY, v.v); } catch { /* private mode */ }
+      location.reload();
+    } else {
+      import('./src/main.js').catch((e) => {
+        console.error(e);
+        const sub = document.querySelector('#loading .sub');
+        if (sub) sub.textContent = 'The game didn’t load. Try a hard refresh: Cmd+Shift+R (Mac) or Ctrl+Shift+R (Windows).';
+      });
+    }
+  </script>
 </body>
 </html>

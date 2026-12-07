@@ -6,7 +6,7 @@
           ".read": true,
           "players": {
             "$pid": {
-              ".write": "auth != null && auth.uid === $pid && $lobby.matches(/^(green|canyon|snow|freeway)-[0-9]{1,2}$/)",
+              ".write": "auth != null && auth.uid === $pid && $lobby.matches(/^(green|canyon|snow|freeway)-[0-9]{1,2}$/) && !root.child('v2/blocked').child(auth.uid).exists()",
               ".validate": "newData.hasChildren(['name', 'car'])",
               "name": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -24,12 +24,36 @@
           },
           "state": {
             "$pid": {
-              ".write": "auth != null && auth.uid === $pid && $lobby.matches(/^(green|canyon|snow|freeway)-[0-9]{1,2}$/)",
-              ".validate": "newData.isString() && newData.val().matches(/^[-+0-9.,e]{1,200}$/)"
+              ".write": "auth != null && auth.uid === $pid && $lobby.matches(/^(green|canyon|snow|freeway)-[0-9]{1,2}$/) && !root.child('v2/blocked').child(auth.uid).exists() && newData.exists() && root.child('v2/lobbies').child($lobby).child('players').child(auth.uid).exists()",
+              ".validate": "newData.hasChildren(['x', 'y', 'z', 's', 'c', 'k', 'kt']) && newData.child('c').val() <= now + 1000 && newData.child('c').val() >= now - 2000 && (!data.hasChildren(['k', 'kt', 'c']) || (newData.child('k').val() === data.child('k').val() + 1 && newData.child('kt').val() === newData.child('c').val() && newData.child('c').val() - data.child('kt').val() >= 3000) || (newData.child('k').val() === data.child('k').val() && newData.child('kt').val() === data.child('kt').val() && newData.child('c').val() > data.child('c').val() && (((newData.child('c').val() - data.child('c').val()) <= 1500 && (newData.child('x').val() - data.child('x').val()) * (newData.child('x').val() - data.child('x').val()) + (newData.child('y').val() - data.child('y').val()) * (newData.child('y').val() - data.child('y').val()) + (newData.child('z').val() - data.child('z').val()) * (newData.child('z').val() - data.child('z').val()) <= (0.065 * (newData.child('c').val() - data.child('c').val()) + 3) * (0.065 * (newData.child('c').val() - data.child('c').val()) + 3)) || ((newData.child('c').val() - data.child('c').val()) > 1500 && (newData.child('x').val() - data.child('x').val()) * (newData.child('x').val() - data.child('x').val()) + (newData.child('y').val() - data.child('y').val()) * (newData.child('y').val() - data.child('y').val()) + (newData.child('z').val() - data.child('z').val()) * (newData.child('z').val() - data.child('z').val()) <= 10100.25))))",
+              "x": {
+                ".validate": "newData.isNumber() && newData.val() >= -3000 && newData.val() <= 3000"
+              },
+              "y": {
+                ".validate": "newData.isNumber() && newData.val() >= -3000 && newData.val() <= 3000"
+              },
+              "z": {
+                ".validate": "newData.isNumber() && newData.val() >= -3000 && newData.val() <= 3000"
+              },
+              "s": {
+                ".validate": "newData.isString() && newData.val().matches(/^[-+0-9.,e]{1,160}$/)"
+              },
+              "c": {
+                ".validate": "newData.isNumber()"
+              },
+              "k": {
+                ".validate": "newData.isNumber()"
+              },
+              "kt": {
+                ".validate": "newData.isNumber()"
+              },
+              "$other": {
+                ".validate": false
+              }
             }
           },
           "race": {
-            ".write": "auth != null && $lobby.matches(/^(green|canyon|snow|freeway)-[0-9]{1,2}$/) && (!newData.exists() || newData.child('host').val() === auth.uid) && (!data.exists() || data.child('host').val() === auth.uid || data.child('at').val() < now - 660000 || !data.parent().child('players').child(data.child('host').val()).exists())",
+            ".write": "auth != null && $lobby.matches(/^(green|canyon|snow|freeway)-[0-9]{1,2}$/) && (!newData.exists() || newData.child('host').val() === auth.uid) && (!data.exists() || data.child('host').val() === auth.uid || data.child('at').val() < now - 660000 || !data.parent().child('players').child(data.child('host').val()).exists()) && !root.child('v2/blocked').child(auth.uid).exists()",
             "id": {
               ".validate": "newData.isString() && newData.val().length <= 12"
             },
@@ -47,13 +71,13 @@
             },
             "riders": {
               "$pid": {
-                ".write": "auth != null && auth.uid === $pid",
+                ".write": "auth != null && auth.uid === $pid && !root.child('v2/blocked').child(auth.uid).exists()",
                 ".validate": "newData.parent().parent().hasChild('id') && newData.hasChildren(['n', 'c']) && newData.child('n').isString() && newData.child('n').val().matches(/^[^<>&]{1,16}$/) && newData.child('c').isString() && newData.child('c').val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
               }
             },
             "results": {
               "$pid": {
-                ".write": "auth != null && auth.uid === $pid",
+                ".write": "auth != null && auth.uid === $pid && !root.child('v2/blocked').child(auth.uid).exists()",
                 ".validate": "newData.parent().parent().hasChild('id') && newData.hasChildren(['n', 't', 'c']) && newData.child('n').isString() && newData.child('n').val().matches(/^[^<>&]{1,16}$/) && newData.child('t').isNumber() && newData.child('t').val() > 0 && newData.child('t').val() < 900000 && newData.child('c').isString() && newData.child('c').val().matches(/^(rally|retro|drift|muscle|quad|bike|buggy|trophy|monster)$/)"
               }
             },
@@ -63,7 +87,7 @@
           },
           "feed": {
             "$pid": {
-              ".write": "auth != null && auth.uid === $pid && $lobby.matches(/^(green|canyon|snow|freeway)-[0-9]{1,2}$/)",
+              ".write": "auth != null && auth.uid === $pid && $lobby.matches(/^(green|canyon|snow|freeway)-[0-9]{1,2}$/) && !root.child('v2/blocked').child(auth.uid).exists()",
               ".validate": "newData.hasChildren(['m', 't']) && newData.child('m').isString() && newData.child('m').val().matches(/^[^<>&]{1,60}$/) && newData.child('t').val() === now && (!data.exists() || now - data.child('t').val() >= 2000)"
             }
           }
@@ -72,7 +96,7 @@
       "presence": {
         ".read": "auth != null",
         "$pid": {
-          ".write": "auth != null && auth.uid === $pid",
+          ".write": "auth != null && auth.uid === $pid && !root.child('v2/blocked').child(auth.uid).exists()",
           ".validate": "newData.hasChildren(['n', 'c', 'm', 'l', 't'])",
           "n": {
             ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -97,7 +121,7 @@
       "chat": {
         ".read": "auth != null",
         "$pid": {
-          ".write": "auth != null && auth.uid === $pid",
+          ".write": "auth != null && auth.uid === $pid && !root.child('v2/blocked').child(auth.uid).exists()",
           ".validate": "newData.hasChildren(['n', 'm', 'p', 't']) && (!data.exists() || data.child('t').val() < now - 1500)",
           "n": {
             ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -116,12 +140,33 @@
           }
         }
       },
+      "admins": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid"
+        }
+      },
+      "blocked": {
+        ".read": "auth != null",
+        "$uid": {
+          ".write": "auth != null && root.child('v2/admins').child(auth.uid).val() === true && $uid !== auth.uid",
+          ".validate": "newData.hasChildren(['n', 't'])",
+          "n": {
+            ".validate": "newData.isString() && newData.val().length <= 16"
+          },
+          "t": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
       "times": {
         ".read": true,
         "green5": {
           "meadow-flow": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
               ".validate": "newData.hasChildren(['n', 't', 'c']) && (!data.exists() || newData.child('t').val() < data.child('t').val())",
               "n": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -139,7 +184,7 @@
           },
           "gap-run": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
               ".validate": "newData.hasChildren(['n', 't', 'c']) && (!data.exists() || newData.child('t').val() < data.child('t').val())",
               "n": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -157,7 +202,7 @@
           },
           "ridge-line": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
               ".validate": "newData.hasChildren(['n', 't', 'c']) && (!data.exists() || newData.child('t').val() < data.child('t').val())",
               "n": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -175,7 +220,7 @@
           },
           "the-gauntlet": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
               ".validate": "newData.hasChildren(['n', 't', 'c']) && (!data.exists() || newData.child('t').val() < data.child('t').val())",
               "n": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -193,7 +238,7 @@
           },
           "send-it": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
               ".validate": "newData.hasChildren(['n', 't', 'c']) && (!data.exists() || newData.child('t').val() < data.child('t').val())",
               "n": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -213,7 +258,7 @@
         "canyon3": {
           "hop-line": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
               ".validate": "newData.hasChildren(['n', 't', 'c']) && (!data.exists() || newData.child('t').val() < data.child('t').val())",
               "n": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -231,7 +276,7 @@
           },
           "canyon-gap": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
               ".validate": "newData.hasChildren(['n', 't', 'c']) && (!data.exists() || newData.child('t').val() < data.child('t').val())",
               "n": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -249,7 +294,7 @@
           },
           "mega-canyon": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
               ".validate": "newData.hasChildren(['n', 't', 'c']) && (!data.exists() || newData.child('t').val() < data.child('t').val())",
               "n": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -267,7 +312,7 @@
           },
           "double-cross": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
               ".validate": "newData.hasChildren(['n', 't', 'c']) && (!data.exists() || newData.child('t').val() < data.child('t').val())",
               "n": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -285,7 +330,7 @@
           },
           "canyon-floor": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
               ".validate": "newData.hasChildren(['n', 't', 'c']) && (!data.exists() || newData.child('t').val() < data.child('t').val())",
               "n": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -305,7 +350,7 @@
         "snow3": {
           "valley-flow": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
               ".validate": "newData.hasChildren(['n', 't', 'c']) && (!data.exists() || newData.child('t').val() < data.child('t').val())",
               "n": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -323,7 +368,7 @@
           },
           "forest-run": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
               ".validate": "newData.hasChildren(['n', 't', 'c']) && (!data.exists() || newData.child('t').val() < data.child('t').val())",
               "n": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -341,7 +386,7 @@
           },
           "glacier-gap": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
               ".validate": "newData.hasChildren(['n', 't', 'c']) && (!data.exists() || newData.child('t').val() < data.child('t').val())",
               "n": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -359,7 +404,7 @@
           },
           "avalanche": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
               ".validate": "newData.hasChildren(['n', 't', 'c']) && (!data.exists() || newData.child('t').val() < data.child('t').val())",
               "n": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -377,7 +422,7 @@
           },
           "big-mountain": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
               ".validate": "newData.hasChildren(['n', 't', 'c']) && (!data.exists() || newData.child('t').val() < data.child('t').val())",
               "n": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -397,7 +442,7 @@
         "freeway3": {
           "express-lane": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
               ".validate": "newData.hasChildren(['n', 't', 'c']) && (!data.exists() || newData.child('t').val() < data.child('t').val())",
               "n": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -415,7 +460,7 @@
           },
           "missing-span": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
               ".validate": "newData.hasChildren(['n', 't', 'c']) && (!data.exists() || newData.child('t').val() < data.child('t').val())",
               "n": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -433,7 +478,7 @@
           },
           "overpass": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
               ".validate": "newData.hasChildren(['n', 't', 'c']) && (!data.exists() || newData.child('t').val() < data.child('t').val())",
               "n": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -451,7 +496,7 @@
           },
           "flyover": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
               ".validate": "newData.hasChildren(['n', 't', 'c']) && (!data.exists() || newData.child('t').val() < data.child('t').val())",
               "n": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"
@@ -469,7 +514,7 @@
           },
           "dead-end": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid",
+              ".write": "(auth != null && auth.uid === $uid && !root.child('v2/blocked').child(auth.uid).exists()) || (!newData.exists() && root.child('v2/admins').child(auth.uid).val() === true)",
               ".validate": "newData.hasChildren(['n', 't', 'c']) && (!data.exists() || newData.child('t').val() < data.child('t').val())",
               "n": {
                 ".validate": "newData.isString() && newData.val().matches(/^[^<>&]{1,16}$/)"

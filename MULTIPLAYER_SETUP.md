@@ -31,3 +31,19 @@ are what keep the database tidy and stop people changing other players' times.
 
 **Free limits:** 100 players connected at once and 10 GB of data a month. A full
 10-player lobby uses roughly 250 MB an hour, so a group of friends won't get near it.
+
+## Making yourself admin (so you can block players)
+
+Only admins see a **Block** button next to players in the "online" list. Blocked players vanish
+for everyone and can't play online, chat or set times until an admin unblocks them.
+
+1. Open the game, press Play, then Esc → Settings. Copy **Your player ID**.
+2. In the Firebase console go to **Realtime Database → Data**.
+3. Hover over the top of the tree, press **+**, and add:
+   - key `v2` (it's already there: open it instead), then inside it key `admins`,
+   - inside `admins`: key = your player ID, value = `true`.
+4. Reload the game. Settings now shows **Admin** next to your ID.
+
+Your player ID belongs to that browser. On another computer or browser (or after clearing your
+browsing data) you get a new ID, so add that one too. Nobody can make themselves admin from the
+game: the rules only let you add admins in the console.
