@@ -182,16 +182,30 @@
           ".read": "auth != null && auth.uid === $uid"
         }
       },
+      "mods": {
+        ".read": "auth != null && root.child('v2/admins').child(auth.uid).val() === true",
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && root.child('v2/admins').child(auth.uid).val() === true && $uid !== auth.uid",
+          ".validate": "newData.isBoolean() && newData.val() === true"
+        }
+      },
       "blocked": {
         ".read": "auth != null",
         "$uid": {
-          ".write": "auth != null && root.child('v2/admins').child(auth.uid).val() === true && $uid !== auth.uid",
+          ".write": "auth != null && (root.child('v2/admins').child(auth.uid).val() === true || (root.child('v2/mods').child(auth.uid).val() === true && newData.exists() && !root.child('v2/admins').child($uid).exists() && !root.child('v2/mods').child($uid).exists())) && $uid !== auth.uid",
           ".validate": "newData.hasChildren(['n', 't'])",
           "n": {
             ".validate": "newData.isString() && newData.val().length <= 16"
           },
           "t": {
             ".validate": "newData.val() === now"
+          },
+          "r": {
+            ".validate": "newData.isString() && newData.val().matches(/^(speed|flying|reports)$/)"
+          },
+          "by": {
+            ".validate": "newData.val() === auth.uid"
           },
           "$other": {
             ".validate": false

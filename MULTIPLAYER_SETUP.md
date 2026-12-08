@@ -47,3 +47,14 @@ for everyone and can't play online, chat or set times until an admin unblocks th
 Your player ID belongs to that browser. On another computer or browser (or after clearing your
 browsing data) you get a new ID, so add that one too. Nobody can make themselves admin from the
 game: the rules only let you add admins in the console.
+
+## Mods and automatic bans
+
+Every game watches everyone else's car. Anyone caught going faster than a car can, or flying,
+disappears from that player's screen and is reported.
+
+- **Your game (admin) and your mods' games ban them on the spot**, for everyone.
+- If **two or more different players** report someone, your game bans them automatically.
+- To make a friend a mod: open the "online" list and press **Mod** next to their name. Only
+  admins can make mods; mods can't make other mods, and can't ban admins or mods.
+- Unban someone from the **Blocked** section of the same list.

@@ -41,6 +41,8 @@ export class Multiplayer {
     this.t.onBlocked = (list) => this.blockList(list);
     this.t.onRaceAds = (all) => this.adsIn(all);
     this.t.onReports = (all) => this.reportsIn(all);
+    this.t.onMods = (all) => { this.mods = new Set(Object.keys(all || {})); this.onChange(); };
+    this.mods = new Set();           // (admins) the players they've made mods
     this.t.onSendFail = () => { this.mv.needTp = true; };     // (the database said no: next one goes as a teleport)
     this.onChat = () => {};
     this.t.onSay = (pid, m) => { const p = this.remotes.get(pid); if (p && !this.blocked.has(pid)) this.toast(`🎉 ${p.info.name} ${m}`); };
@@ -128,13 +130,17 @@ export class Multiplayer {
     return hit ? y + 0.5 - hit.timeOfImpact : y;                       // (nothing found below: don't count it as flying)
   }
   caught(p, why) {
-    const name = p.info.name;
+    const name = p.info.name, what = why === 'speed' ? 'going faster than any car can' : 'flying';
     this.hidden.set(p.pid, { name, why });
     this.remove(p.pid, false);
-    this.toast(`Hid ${name}: ${why === 'speed' ? 'going faster than any car can' : 'flying'}`, 5);
-    this.t.report?.(p.pid, name, why);
+    // admins' and mods' games ban on the spot (for everyone); anyone else's hides them and reports them
+    if (this.canBan && !this.mods.has(p.pid)) { this.t.block(p.pid, name, why); this.toast(`Banned ${name}: ${what}`, 5); }
+    else { this.t.report?.(p.pid, name, why); this.toast(`Hid ${name}: ${what}`, 5); }
     return true;
   }
+  get canBan() { return !!(this.t?.isAdmin || this.t?.isMod); }
+  get isMod() { return !!this.t?.isMod; }
+  setMod(pid, on) { if (this.isAdmin) this.t.setMod(pid, on); }
   reportsIn(all) {
     this.reports.clear();
     for (const [pid, byWho] of Object.entries(all || {})) {
@@ -142,6 +148,11 @@ export class Multiplayer {
       const rows = Object.values(byWho).filter((r) => r && typeof r === 'object');
       if (!rows.length) continue;
       this.reports.set(pid, { name: String(rows[0].n || 'Player').slice(0, 16), why: new Set(rows.map((r) => r.r).filter((r) => r === 'speed' || r === 'flying')), n: rows.length });
+    }
+    // caught by two or more different players' games: the admin's game bans them (one report alone
+    // could be someone trying to get a friend banned)
+    if (this.isAdmin) for (const [pid, r] of this.reports) {
+      if (r.n >= 2 && !this.blocked.has(pid) && !this.mods.has(pid)) { this.t.block(pid, r.name, 'reports'); this.clearReports(pid); this.toast(`Banned ${r.name}: reported by ${r.n} players`, 5); }
     }
     this.onChange();
   }
@@ -158,10 +169,11 @@ export class Multiplayer {
   blockList(list) {
     this.blocked.clear();
     for (const [pid, e] of Object.entries(list || {})) this.blocked.set(pid, String(e?.n || 'Player').slice(0, 16));
-    if (this.t.pid && this.blocked.has(this.t.pid) && this.joined) {       // you've just been blocked
+    if (this.t.pid && this.blocked.has(this.t.pid) && this.joined) {       // you've just been banned
+      const r = list[this.t.pid]?.r;
       this.leave();
       this.status = 'blocked';
-      this.toast('You’ve been blocked from playing online', 6);
+      this.toast(r ? `You’ve been banned from playing online: ${r === 'speed' ? 'going faster than a car can' : r === 'flying' ? 'flying' : 'reported by other players'}` : 'You’ve been blocked from playing online', 8);
     }
     for (const pid of this.blocked.keys()) { if (this.remotes.has(pid)) this.remove(pid, false); this.everyone.delete(pid); }
     this.onChange();

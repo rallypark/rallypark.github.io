@@ -59,6 +59,8 @@ body.players-open #board { opacity: 0; }   /* and the board steps out of the way
 #players button.blk { background: transparent; border: 1px solid #ff5a4d; color: #ff8a80; }
 #players button.blk:hover { background: rgba(255,90,77,.15); }
 #players button.unblk { background: #3a3f48; }
+#players button.mod { background: transparent; border: 1px solid rgba(255,255,255,.25); color: #cfd6e0; }
+#players button.mod.on { border-color: #5fd2ff; color: #5fd2ff; }
 #players .p-why { align-self: center; font-size: 11px; color: #ff8a80; white-space: nowrap; }
 .s-id { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.08); font-size: 12px; color: var(--muted); }
 .s-id[hidden] { display: none; }

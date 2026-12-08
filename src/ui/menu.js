@@ -107,7 +107,7 @@ export function createUI(on) {
         <div class="row"><span>Chat</span><div class="seg" id="s-chat"><button data-v="off">Off</button><button data-v="on">On</button></div></div>
         <div class="row"><span>Show FPS</span><div class="seg" id="s-fps"><button data-v="off">Off</button><button data-v="on">On</button></div></div>
         <p class="muted small" id="s-note"></p>
-        <div class="s-id" id="s-id" hidden><span>Your player ID</span><code id="s-pid"></code><button id="s-copy">Copy</button><em id="s-admin" hidden>Admin</em></div>
+        <div class="s-id" id="s-id" hidden><span>Your player ID</span><code id="s-pid"></code><button id="s-copy">Copy</button><em id="s-admin" hidden>Admin</em><em id="s-mod" hidden>Mod</em></div>
       </div>
     </div>`));
   const seg = (id, cb) => setEl.querySelectorAll(`#${id} button`).forEach((b) => { b.onclick = () => cb(b.dataset.v); });
@@ -192,7 +192,8 @@ export function createUI(on) {
     setFreeride(on) { pauseEl.querySelector('#p-keys').innerHTML = keyList(on); },
     setLobby(t) { pauseEl.querySelector('#p-lobby').textContent = t; },
     setMapThumb(id, url) { const t = mapsEl.querySelector(`[data-thumb="${id}"]`); if (t) t.style.backgroundImage = `url(${url})`; },
-    setSettings({ quality, sound, fps, chat, note, pid, admin }) {
+    setSettings({ quality, sound, fps, chat, note, pid, admin, mod }) {
+      setEl.querySelector('#s-mod').hidden = !mod;
       setEl.querySelector('#s-id').hidden = !pid;                    // (your online ID: for making you an admin)
       setEl.querySelector('#s-pid').textContent = pid || '';
       setEl.querySelector('#s-admin').hidden = !admin;

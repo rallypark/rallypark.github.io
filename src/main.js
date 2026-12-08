@@ -1098,7 +1098,7 @@ const ui = createUI({
 });
 function refreshSettings() {
   ui.setSettings({ quality, sound: audio.muted ? 'off' : 'on', fps: localStorage.getItem('rp-fps') === 'on' ? 'on' : 'off', chat: chat.enabled ? 'on' : 'off',
-    pid: mp.t?.pid ?? null, admin: mp.isAdmin,
+    pid: mp.t?.pid ?? null, admin: mp.isAdmin, mod: mp.isMod,
     note: 'Use Low on slower laptops. Changing graphics reloads the game.' });
 }
 function showGarage() {
@@ -1216,7 +1216,7 @@ function drawPlayers() {
   const row = (name, car, btn) => `<div class="p-row"><div><div class="p-name">${esc(name)}</div><div class="p-car">${esc(carName(car))}</div></div>${btn}</div>`;
   const here = [...mp.remotes.values()].filter((p) => p.seen && !p.stale);
   // admins (you, set in the Firebase console) also get Block on everyone, and the blocked list
-  const blk = (pid) => mp.isAdmin ? `<button class="blk" data-block="${esc(pid)}" title="Block from online play">Block</button>` : '';
+  const blk = (pid) => mp.isAdmin ? `<button class="mod${mp.mods.has(pid) ? ' on' : ''}" data-mod="${esc(pid)}" title="${mp.mods.has(pid) ? 'Mod: their game bans cheaters it catches (click to remove)' : 'Make a mod: their game will ban cheaters it catches'}">${mp.mods.has(pid) ? 'Mod ✓' : 'Mod'}</button><button class="blk" data-block="${esc(pid)}" title="Block from online play">Block</button>` : '';
   let html = `<div class="p-head">In your lobby</div>` + (here.length
     ? here.map((p) => row(p.info.name, p.info.car, `<span class="p-btns">${blk(p.pid)}<button data-pid="${esc(p.pid)}"${off}>Teleport</button></span>`)).join('')
     : `<div class="p-empty">No one else here yet</div>`);
@@ -1249,7 +1249,7 @@ function drawPlayers() {
 const showPlayers = (on) => { playersEl.hidden = !on; document.body.classList.toggle('players-open', on); if (on) drawPlayers(); };
 onlineEl.addEventListener('click', () => showPlayers(!playersOpen()));
 playersEl.addEventListener('click', (e) => {
-  const btn = e.target.closest('button[data-pid], button[data-go], button[data-block], button[data-unblock], button[data-clear]');
+  const btn = e.target.closest('button[data-pid], button[data-go], button[data-block], button[data-unblock], button[data-clear], button[data-mod]');
   if (!btn) return;
   btn.blur();                                     // (so Space doesn't press it again)
   if (btn.dataset.block) {
@@ -1259,6 +1259,12 @@ playersEl.addEventListener('click', (e) => {
   }
   if (btn.dataset.unblock) { mp.unblock(btn.dataset.unblock); mp.toast('Unblocked'); return; }
   if (btn.dataset.clear) { mp.clearReports(btn.dataset.clear); return; }
+  if (btn.dataset.mod) {
+    const pid = btn.dataset.mod, name = mp.remotes.get(pid)?.info.name ?? mp.everyone.get(pid)?.name ?? 'this player', on = mp.mods.has(pid);
+    if (on) { mp.setMod(pid, false); mp.toast(`${name} isn’t a mod any more`); }
+    else if (confirm(`Make ${name} a mod? Their game will ban anyone it catches flying or speeding. Only do this for people you trust.`)) { mp.setMod(pid, true); mp.toast(`${name} is a mod now`); }
+    return;
+  }
   if (btn.dataset.go) goToPlayer(btn.dataset.go); else teleportTo(btn.dataset.pid);
   showPlayers(false);
 });

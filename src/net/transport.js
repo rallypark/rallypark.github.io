@@ -27,6 +27,9 @@
 // report(pid, name, why) -> v2/reports/{them}/{you} = { n, r: 'speed' | 'flying', t }. Admins get
 // onReports(all) and can clearReports(pid).
 //
+// Mods: players an admin trusts (v2/mods/{uid} = true, set from the admin's players list). Their
+// games, and admins', ban cheaters they catch on the spot. transport.isMod; setMod(pid, on) (admins).
+//
 // Blocking (admins only: v2/admins/{uid} = true, added by hand in the Firebase console):
 // transport.block(pid, name) / unblock(pid) -> v2/blocked/{pid}. Everyone gets onBlocked({ pid: entry }),
 // and the rules refuse anything a blocked player tries to write. transport.isAdmin says if you're one.
@@ -48,7 +51,7 @@ function firebaseTransport() {
   let db, F, pid = null, base = null, unsubs = [], meRef, stateRef, raceRef, riderRef, presRef, chatRef, adRef, offset = 0, race = null, curMap = null, curName = '', curLobby = 0;
   const t = {
     kind: 'online', pid,
-    onPlayer() {}, onState() {}, onLeave() {}, onRace() {}, onSay() {}, onPresence() {}, onChat() {}, onBlocked() {}, onSendFail() {}, onRaceAds() {}, onReports() {},
+    onPlayer() {}, onState() {}, onLeave() {}, onRace() {}, onSay() {}, onPresence() {}, onChat() {}, onBlocked() {}, onSendFail() {}, onRaceAds() {}, onReports() {}, onMods() {},
     isAdmin: false,
     now: () => Date.now() + offset,
     report(who, name, why) { if (pid) F.set(F.ref(db, `v2/reports/${who}/${pid}`), { n: String(name).replace(/[<>&]/g, '').slice(0, 16) || 'Player', r: why, t: F.serverTimestamp() }).catch((e) => console.warn('report:', e)); },
@@ -60,7 +63,12 @@ function firebaseTransport() {
       F.set(adRef, { id: a.id, n: String(a.n).slice(0, 16), m: curMap, l: curLobby, line: a.line, ln: String(a.ln).replace(/[<>&]/g, '').slice(0, 40), at: Math.round(a.at), t: F.serverTimestamp() }).catch((e) => console.warn('race ad:', e));
     },
     raceAdClear() { if (adRef) { F.onDisconnect(adRef).cancel(); F.remove(adRef).catch(() => {}); adRef = null; } },
-    block(who, name) { if (t.isAdmin) F.set(F.ref(db, `v2/blocked/${who}`), { n: String(name).slice(0, 16), t: F.serverTimestamp() }).catch((e) => console.warn('block:', e)); },
+    isMod: false,
+    block(who, name, why) {
+      if (!t.isAdmin && !t.isMod) return;
+      F.set(F.ref(db, `v2/blocked/${who}`), { n: String(name).slice(0, 16), t: F.serverTimestamp(), by: pid, ...(why ? { r: why } : {}) }).catch((e) => console.warn('block:', e));
+    },
+    setMod(who, on) { if (t.isAdmin) (on ? F.set(F.ref(db, `v2/mods/${who}`), true) : F.remove(F.ref(db, `v2/mods/${who}`))).catch((e) => console.warn('mod:', e)); },
     unblock(who) { if (t.isAdmin) F.remove(F.ref(db, `v2/blocked/${who}`)).catch((e) => console.warn('unblock:', e)); },
     chat(m) { if (chatRef) F.set(chatRef, { n: curName, m: String(m).slice(0, 100), p: curMap, t: F.serverTimestamp() }).catch(() => {}); },
     say(m) { if (base) F.set(F.ref(db, `${base}/feed/${pid}`), { m: String(m).slice(0, 60), t: F.serverTimestamp() }).catch(() => {}); },
@@ -79,6 +87,7 @@ function firebaseTransport() {
       // blocked by an admin: no online play (the rules would refuse everything anyway)
       if ((await timeout(F.get(F.ref(db, `v2/blocked/${pid}`)), 8000, 'Connecting')).exists()) throw Object.assign(new Error('blocked'), { blocked: true });
       t.isAdmin = (await F.get(F.ref(db, `v2/admins/${pid}`)).catch(() => null))?.val() === true;
+      t.isMod = !t.isAdmin && (await F.get(F.ref(db, `v2/mods/${pid}`)).catch(() => null))?.val() === true;
       // the lobby asked for (to go to a friend) if it has room, else the first lobby for this map with room in it
       const room = async (k) => (await timeout(F.get(F.ref(db, `v2/lobbies/${mapId}-${k}/players`)), 8000, 'Connecting')).size < MAX_PLAYERS;
       let n = 1;
@@ -111,7 +120,7 @@ function firebaseTransport() {
         F.onValue(F.ref(db, 'v2/presence'), (s) => t.onPresence(s.val() || {})),
         F.onValue(F.ref(db, 'v2/blocked'), (s) => t.onBlocked(s.val() || {})),
         F.onValue(F.ref(db, 'v2/raceads'), (s) => t.onRaceAds(s.val() || {})),
-        ...(t.isAdmin ? [F.onValue(F.ref(db, 'v2/reports'), (s) => t.onReports(s.val() || {}))] : []),
+        ...(t.isAdmin ? [F.onValue(F.ref(db, 'v2/reports'), (s) => t.onReports(s.val() || {})), F.onValue(F.ref(db, 'v2/mods'), (s) => t.onMods(s.val() || {}))] : []),
         // chat: only fresh messages (not whatever was said before we joined)
         ...['onChildAdded', 'onChildChanged'].map((ev) => F[ev](F.ref(db, 'v2/chat'), (s) => {
           const v = s.val();
@@ -171,8 +180,10 @@ function localTransport() {
   const post = (m) => { ch?.postMessage(m); apply(m); };
   const t = {
     kind: 'local', pid,
-    onPlayer() {}, onState() {}, onLeave() {}, onRace() {}, onSay() {}, onPresence() {}, onChat() {}, onBlocked() {}, onSendFail() {}, onRaceAds() {}, onReports() {},
-    isAdmin: new URLSearchParams(location.search).has('admin'),   // (testing only: ?net=local&admin)
+    onPlayer() {}, onState() {}, onLeave() {}, onRace() {}, onSay() {}, onPresence() {}, onChat() {}, onBlocked() {}, onSendFail() {}, onRaceAds() {}, onReports() {}, onMods() {},
+    isAdmin: new URLSearchParams(location.search).has('admin'),   // (testing only: ?net=local&admin, &mod)
+    isMod: new URLSearchParams(location.search).has('mod'),
+    setMod() {},
     moveCtx: undefined,                                            // (set by the game: start points and other players, for the movement check)
     report(who, name, why) { const all = localReports(); (all[who] ||= {})[pid] = { n: name, r: why, t: Date.now() }; saveReports(all); if (t.isAdmin) t.onReports(all); },
     clearReports(who) { if (!t.isAdmin) return; const all = localReports(); delete all[who]; saveReports(all); t.onReports(all); },
@@ -181,7 +192,7 @@ function localTransport() {
     raceAdClear() { const all = localAds(); if (all[pid]) { delete all[pid]; saveAds(all); t.onRaceAds(all); } },
     now: () => Date.now(),
     // the block list lives in this browser's storage, shared by its tabs
-    block(who, name) { if (t.isAdmin) { const b = blockedList(); b[who] = { n: name, t: Date.now() }; saveBlocked(b); t.onBlocked(b); } },
+    block(who, name, why) { if (t.isAdmin || t.isMod) { const b = blockedList(); b[who] = { n: name, t: Date.now(), by: pid, ...(why ? { r: why } : {}) }; saveBlocked(b); t.onBlocked(b); } },
     unblock(who) { if (t.isAdmin) { const b = blockedList(); delete b[who]; saveBlocked(b); t.onBlocked(b); } },
     chat(m) { if (mine) cch?.postMessage({ pid, v: { n: mine.n, m: String(m).slice(0, 100), p: mine.m } }); },
     say(m) { ch?.postMessage({ type: 'say', pid, m: String(m).slice(0, 60) }); },
