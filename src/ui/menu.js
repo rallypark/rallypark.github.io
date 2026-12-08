@@ -135,7 +135,7 @@ export function createUI(on) {
       </div>
     </div>`));
   const keyList = (freeride) => [
-    ['W A S D', 'drive'], ['Space', 'handbrake'], ['W W / S S', 'front / back flip (double-tap in the air)'], ['A A / D D', 'barrel roll (double-tap in the air)'], ['W S / A D', 'tilt in the air'],
+    ['W A S D', 'drive'], ['Space', 'handbrake'], ['W / S', 'front / back flip (hold in the air)'], ['A / D', 'barrel roll (hold in the air)'],
     ['R', freeride ? 'reset the car' : 'restart the line'], ['E', 'horn'], ['C', 'camera'], ['Drag', 'look around'], ['T', 'chat'], ['Shift', 'nitro (free roam and races, not timed runs)'],
     ...(freeride ? [] : [['Tab', 'line times'], ['G', 'ghost on / off']]), ['M', 'mute'],
   ].map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('');

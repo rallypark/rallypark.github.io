@@ -510,14 +510,6 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR' && !race.backToGrid()) restartLine();
   if (e.code === 'KeyJ') race.join();
   if (e.code === 'KeyG') toggleGhost();
-  // tricks (in the air): double-tap W front flip, S backflip, A / D barrel roll left / right
-  const trick = { KeyW: [1, 'flip'], ArrowUp: [1, 'flip'], KeyS: [-1, 'flip'], ArrowDown: [-1, 'flip'],
-    KeyA: [-1, 'roll'], ArrowLeft: [-1, 'roll'], KeyD: [1, 'roll'], ArrowRight: [1, 'roll'] }[e.code];
-  if (trick && !flying && !race.frozen) {
-    const t = e.timeStamp, id = trick.join();         // when the key went down, not when we got round to it
-    if (lastTap.id === id && t - lastTap.t < 330) { if (car.startFlip(...trick)) endTutorial(true); lastTap.t = 0; }
-    else lastTap = { id, t };
-  }
   if (e.code === 'KeyC' && !flying) setCam((camMode + 1) % 3);
   if (e.code === 'KeyH') { controlsOpen = !controlsOpen; localStorage.setItem('rp-controls', controlsOpen ? 'open' : 'hidden'); renderControls(); }
   if (e.code === 'KeyF') {
@@ -527,8 +519,7 @@ addEventListener('keydown', (e) => {
     else { document.exitPointerLock?.(); chase.snap(); }
   }
 });
-let lastTap = { id: '', t: 0 };
-addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('keyup', (e) => { keys.delete(e.code); carried.delete(e.code); });
 addEventListener('blur', () => keys.clear());
 const down = (...codes) => codes.some((c) => keys.has(c));
 
@@ -562,9 +553,18 @@ function readInput() {
   inp.steer = left - right;
   inp.handbrake = down('Space');
   inp.nitro = down('ShiftLeft', 'ShiftRight') && nitroAllowed();
-  inp.pitch = up - dn;
-  inp.roll = left - right;
+  // in the air W / S flip and A / D roll, but only keys pressed after take-off: holding the throttle
+  // (or steering) over a jump mustn't flip you. Let go and press again to flip.
+  const inAir = car.grounded === 0 && car.airTime > 0.05;
+  if (!inAir) carried.clear();
+  else if (!keysInAir) for (const k of keys) carried.add(k);
+  keysInAir = inAir;
+  const fresh = (...codes) => codes.some((c) => keys.has(c) && !carried.has(c)) ? 1 : 0;
+  inp.pitch = fresh('KeyW', 'ArrowUp') - fresh('KeyS', 'ArrowDown');
+  inp.roll = fresh('KeyA', 'ArrowLeft') - fresh('KeyD', 'ArrowRight');
 }
+const carried = new Set();     // keys already held when the car left the ground (see readInput)
+let keysInAir = false;
 
 function resetCar(toSpawn) {
   if (toSpawn) {
@@ -822,6 +822,7 @@ function tutorialFrame(dt, p) {
     // ease time down to slow-mo, then hold, then back to normal
     const target = tut.ending ? 1 : 0.18;
     timeScale += (target - timeScale) * Math.min(1, dt * 8);
+    if (!tut.ending && (car.input.pitch || car.input.roll)) endTutorial(true);       // (they've started a trick)
     if (!tut.ending && (tut.t > 4 || car.grounded > 0 || state !== 'playing')) endTutorial(false);
     if (tut.ending && Math.abs(timeScale - 1) < 0.02) { timeScale = 1; tut = null; }
     return;
@@ -989,9 +990,8 @@ function renderControls() {
     ${row('<kbd class="wide">Shift</kbd>', 'Nitro <span class="c-dim">(not in timed runs)</span>')}
     ${chat.enabled ? row(k('T'), 'Chat') : ''}
     ${row('<kbd class="wide">Drag</kbd>', 'Look around')}
-    ${row('<kbd class="wide">W W</kbd><kbd class="wide">S S</kbd>', 'Flip <span class="c-dim">(double-tap)</span>', 'c-flip')}
-    ${row('<kbd class="wide">A A</kbd><kbd class="wide">D D</kbd>', 'Barrel roll <span class="c-dim">(double-tap)</span>', 'c-flip')}
-    ${row('<kbd class="wide">W S</kbd><kbd class="wide">A D</kbd>', 'Tilt in air')}
+    ${row('<kbd class="wide">W S</kbd>', 'Flip <span class="c-dim">(hold, in the air)</span>', 'c-flip')}
+    ${row('<kbd class="wide">A D</kbd>', 'Barrel roll <span class="c-dim">(hold, in the air)</span>', 'c-flip')}
     ${map.lines.length ? row(k('Tab'), 'Best times') + row(k('G'), 'Ghost') : ''}
     ${row(k('Esc'), 'Pause')}`;
 }

@@ -99,8 +99,10 @@ export class CarPhysics {
 
     this.input = { throttle: 0, brake: 0, steer: 0, handbrake: false, pitch: 0, roll: 0, nitro: false };
     this.soak = 0;            // seconds of extra shock damping left after a landing
-    this.flip = null;         // a trick in progress (see startFlip)
-    this.trick = null;        // the last trick: { name, ok } (main.js reads and clears it)
+    this.trick = null;        // a trick just done in the air: { name, ok } (main.js reads and clears it)
+    this.turnP = 0;           // how far the car has turned in the air: flips (radians, + = forwards)
+    this.turnR = 0;           //   and barrel rolls
+    this.sinceKey = 9;        // seconds since a flip / roll key was last held in the air
     this.steerAngle = 0;
     this.grounded = 0;     // number of wheels touching
     this.airTime = 0;
@@ -195,12 +197,7 @@ export class CarPhysics {
     const airBefore = this.airTime;
     this.airTime = contacts === 0 ? this.airTime + dt : 0;
     this.groundTime = contacts >= 2 ? (this.groundTime ?? 0) + dt : 0;   // (the cornering caps let a landing straighten up first)
-    // touched down in the middle of a flip: the trick's over and physics takes it from here
-    if (this.flip && contacts > 0) {
-      const done = this.flip.t / this.flip.T;
-      this.trick = { name: this.flip.name, ok: done > 0.9 };
-      this.flip = null;
-    }
+    if (contacts > 0) { this.turnP = 0; this.turnR = 0; this.sinceKey = 9; }   // (tricks count from take-off)
 
     // landing assist: after a big jump, the suspension soaks up most of the hit if you land
     // roughly wheels-down, so huge jumps are landable (landing upside down still hurts)
@@ -359,28 +356,28 @@ export class CarPhysics {
           b.setLinvel({ x: cv.x * c + cv.z * sn, y: cv.y, z: -cv.x * sn + cv.z * c }, true);
         }
       }
-    } else if (contacts === 0 && this.flip) {
-      // a flip: one full turn about the car's own side axis, smooth in and out, taking FLIP_TIME.
-      // It always ends exactly how the car was when it started, so start it too late and you land on your roof.
-      const F = this.flip;
-      F.t += dt;
-      const k = Math.min(1, F.t / F.T), e = k * k * (3 - 2 * k), rate = (6 * k * (1 - k)) / F.T;
-      const h = F.dir * Math.PI * e;                                  // half the angle so far
-      b.setRotation(qmul(F.q0, { x: F.local.x * Math.sin(h), y: 0, z: F.local.z * Math.sin(h), w: Math.cos(h) }), true);
-      const w = F.dir * Math.PI * 2 * rate;
-      b.setAngvel({ x: F.axis.x * w + F.w0.x, y: F.axis.y * w + F.w0.y, z: F.axis.z * w + F.w0.z }, true);
-      if (k >= 1) { b.setRotation(F.q0, true); b.setAngvel(F.w0, true); this.trick = { name: F.name, ok: true, air: true }; this.flip = null; }
     } else if (contacts === 0 && this.airTime > 0.12) {
-      // air control (pitch with throttle/brake keys, roll with steer) + gentle auto-level
-      const want = add(add(scale(left, inp.pitch * s.air.pitch), scale(fwd, -inp.roll * s.air.roll)), scale(up, inp.roll * s.air.yaw * 0.3));
-      const lvl = cross(up, { x: 0, y: 1, z: 0 });     // axis that rotates up toward world up
-      const lvlAmt = inp.pitch === 0 && inp.roll === 0 ? s.air.level : s.air.level * 0.3;
-      const dv = {
-        x: (want.x + lvl.x * lvlAmt - av.x * s.air.damping) * dt,
-        y: (want.y + lvl.y * lvlAmt - av.y * s.air.damping) * dt,
-        z: (want.z + lvl.z * lvlAmt - av.z * s.air.damping) * dt,
-      };
-      b.setAngvel({ x: av.x + dv.x, y: av.y + dv.y, z: av.z + dv.z }, true);
+      // air control: hold W / S to flip forwards / backwards, A / D to barrel roll. The car spins up to a
+      // steady speed while you hold the key; let go and the spin dies away quickly. Hands off: it levels out.
+      const dot = (a, c) => a.x * c.x + a.y * c.y + a.z * c.z;
+      const wp = dot(av, left), wr = dot(av, fwd);                          // flip and roll speeds now
+      const tp = inp.pitch * AIR.FLIP, tr = -inp.roll * AIR.ROLL;           // and wanted
+      if (inp.pitch || inp.roll) this.sinceKey = 0; else this.sinceKey += dt;
+      let dv;
+      if (this.sinceKey < 0.6) {
+        // a key is held (or just let go): spin towards the wanted speed, or stop spinning
+        const kp = Math.min(1, (inp.pitch ? AIR.GRAB : AIR.LET_GO) * dt), kr = Math.min(1, (inp.roll ? AIR.GRAB : AIR.LET_GO) * dt);
+        dv = add(scale(left, (tp - wp) * kp), scale(fwd, (tr - wr) * kr));
+      } else {
+        // hands off: keep the take-off spin (so the nose follows the jump down) and gently level out
+        dv = add(scale(cross(up, { x: 0, y: 1, z: 0 }), s.air.level * dt), scale(av, -s.air.damping * dt));
+      }
+      b.setAngvel(add(av, dv), true);
+      // count whole turns for the trick names ("Front flip x2")
+      this.turnP += wp * dt; this.turnR += wr * dt;
+      const full = Math.PI * 2 * 0.92;
+      if (Math.abs(this.turnP) >= full) { this.trick = { name: this.turnP > 0 ? 'Front flip' : 'Backflip', ok: true, air: true }; this.turnP -= Math.sign(this.turnP) * Math.PI * 2; }
+      else if (Math.abs(this.turnR) >= full) { this.trick = { name: 'Barrel roll', ok: true, air: true }; this.turnR -= Math.sign(this.turnR) * Math.PI * 2; }
     }
 
     { const cv = b.linvel(); this.prevVh = contacts >= 2 && Math.hypot(cv.x, cv.z) > 3 ? Math.atan2(cv.x, cv.z) : null; }
@@ -391,26 +388,9 @@ export class CarPhysics {
     if (up.y < 0.3 && aspeed < 3) this.upsideDownTime += dt; else this.upsideDownTime = 0;
   }
 
-  // tricks, only in the air and one at a time:
-  //   kind 'flip': dir +1 front flip, -1 backflip (about the car's side axis)
-  //   kind 'roll': dir +1 barrel roll to the right, -1 to the left (about the car's length)
-  startFlip(dir, kind = 'flip') {
-    if (this.flip || this.grounded > 0 || this.airTime < 0.1) return false;
-    const b = this.body, q0 = b.rotation(), av = b.angvel();
-    const roll = kind === 'roll';
-    const local = roll ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 };
-    const axis = rotate(q0, local);
-    // keep any yaw spin the car already has, drop the tumble: the flip does the rotating
-    const along = av.x * axis.x + av.y * axis.y + av.z * axis.z;
-    const w0 = { x: (av.x - axis.x * along) * 0.3, y: (av.y - axis.y * along) * 0.3, z: (av.z - axis.z * along) * 0.3 };
-    const name = roll ? 'Barrel roll' : dir > 0 ? 'Front flip' : 'Backflip';
-    this.flip = { dir, t: 0, T: roll ? ROLL_TIME : FLIP_TIME, q0: { x: q0.x, y: q0.y, z: q0.z, w: q0.w }, local, axis, w0, name };
-    return true;
-  }
-
   reset(pos, yaw) {
     this.resets = (this.resets ?? 0) + 1;          // (the run anti-cheat ignores the jump a reset makes)
-    this.flip = null;
+    this.turnP = 0; this.turnR = 0;
     this.body.setTranslation(pos, true);
     this.body.setRotation(yawQuat(yaw), true);
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -431,16 +411,9 @@ export class CarPhysics {
 }
 
 // ---------------------------------------------------------------- small vector helpers
-export const FLIP_TIME = 1.0;     // seconds for a full flip
-export const ROLL_TIME = 0.85;    // seconds for a barrel roll (rolling round the long axis is quicker)
-function qmul(a, b) {
-  return {
-    w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
-    x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
-    y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
-    z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
-  };
-}
+// air control (the same for every car): spin speeds while a key is held (rad/s), how quickly it gets
+// there and how quickly the spin dies away after letting go (per second)
+export const AIR = { FLIP: 5.2, ROLL: 5.6, GRAB: 5, LET_GO: 5 };
 export function yawQuat(yaw) { return { w: Math.cos(yaw / 2), x: 0, y: Math.sin(yaw / 2), z: 0 }; }
 export function rotate(q, v) {
   const { x, y, z, w } = q;
